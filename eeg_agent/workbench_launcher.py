@@ -12,9 +12,9 @@ from pathlib import Path
 
 from . import __version__
 
-BRANCH = "v0.4.2"
+REFS = {"UI": "integration/v043-workbench", "RAG": "v0.4.2"}
 PINS = {
-    "UI": "55875d93ad70006b950f7c622afaf427560e260d",
+    "UI": "933af16807caa4e576ac831a812a3edbac608522",
     "RAG": "6be8a97f917b235e5d77ba1e877694bf4a43a051",
 }
 ENTRIES = {"UI": "eeg_agent_ui/web_launcher.py", "RAG": "src/eeg_agent_rag/workbench.py"}
@@ -61,7 +61,7 @@ def _ensure_repo(parent, name):
                 "--no-checkout",
                 "--single-branch",
                 "--branch",
-                BRANCH,
+                REFS[name],
                 url,
                 str(stage),
             ],

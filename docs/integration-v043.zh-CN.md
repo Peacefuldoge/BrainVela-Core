@@ -1,6 +1,6 @@
 # Core v043 与工作台 v0.4.2 整合
 
-本地分支 `integration/v043-workbench` 合并 Core `v0.4.2`（`79879b1`）和 `origin/v043`（`6962a6f`）。共同祖先是 `2dcc20e`，两边各自新增 10 和 4 个提交。两个版本独立演进，单独切到 v043 会缺少已发布的工作台入口及部分分析功能。
+整合分支 `integration/v043-workbench` 合并 Core `v0.4.2`（`79879b1`）和 `origin/v043`（`6962a6f`）。共同祖先是 `2dcc20e`，两边各自新增 10 和 4 个提交。两个版本独立演进，单独切到 v043 会缺少已发布的工作台入口及部分分析功能。
 
 | 范围 | 已发布的 v0.4.2 | v043 带来的变化 | 整合后的行为 |
 | --- | --- | --- | --- |
@@ -14,7 +14,13 @@
 
 ## 本地运行
 
-同级放置 Core 与 UI 的整合分支，以及 RAG 的 `v0.4.2`。进入 Core 后运行 `python -m eeg_agent`。已有开发环境可先执行 `python -m eeg_agent --offline --setup-only`。自动克隆仍固定到公开的 UI 和 RAG v0.4.2 标签，单独克隆 Core 不会获得未发布的 UI 增强。
+```powershell
+git clone --branch integration/v043-workbench https://github.com/Peacefuldoge/EEG-Agent-Core.git
+cd EEG-Agent-Core
+python -m eeg_agent
+```
+
+首次自动克隆 UI 整合分支（`933af16`）和 RAG `v0.4.2`（`6be8a97`）。启动器保留已有源码并可复用已安装的包。若要单独准备配套源码，可指定新的空目录，例如 `python -m eeg_agent --components-dir ../components`。已有环境可用 `python -m eeg_agent --offline --setup-only` 检查。
 
 既有任务建议先用原版本完成再切换。新版的步骤调度和重规划证据结构不同，跨版本恢复运行中的检查点未验证。批量审批不会自动放行有警告的文件。质控抽样最多取前 20 秒或 16 个窗口，不能代表整份记录。
 

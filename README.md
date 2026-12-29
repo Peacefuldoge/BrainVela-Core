@@ -10,7 +10,7 @@ This package remains independent of Chainlit, CLI, vLLM, and downloaded model we
 
 Run `python -m eeg_agent` in the Core checkout, or use `eeg-agent-workbench` after installing this revision. The default local UI at [127.0.0.1:8002](http://127.0.0.1:8002) includes local RAG. Use Python 3.11–3.13 with Git, pip and venv.
 
-The launcher reuses sibling UI and RAG checkouts or working installed packages. When needed it clones missing repositories at pinned revisions from Peacefuldoge on GitHub and installs the workbench in a dedicated virtual environment with access to existing site packages. Existing checkouts stay on their current revisions. Importing Core does not invoke this setup.
+The launcher reuses sibling UI and RAG checkouts or working installed packages. When needed it clones missing repositories from Peacefuldoge on GitHub at pinned commits for UI 0.4.3 (`integration/v043-workbench`, `933af16`) and RAG (`v0.4.2`, `6be8a97`) and installs the workbench in a dedicated virtual environment with access to existing site packages. Existing checkouts stay on their current revisions. Importing Core does not invoke this setup.
 
 Use `--setup-only` to prepare dependencies, `--offline` to forbid cloning and installation, `--no-rag` to skip local RAG, or `--components-dir PATH` to request source checkouts in a specific directory. See [startup details](README.zh-CN.md#从-core-一键启动工作台).
 
