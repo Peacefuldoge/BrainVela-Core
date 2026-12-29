@@ -423,12 +423,9 @@ def load_modma_mat(
 
     eeg = mat["EEG"]
 
-    data = np.asarray(
-        _get_struct_field(
-            eeg,
-            "data",
-        )
-    ).squeeze()
+    # A flat EEG array has a .data memoryview, not an EEGLAB data field.
+    matrix = isinstance(eeg, np.ndarray) and eeg.dtype.kind in "fiu"
+    data = np.asarray(eeg if matrix else _get_struct_field(eeg, "data")).squeeze()
 
     if data.ndim != 2:
         raise ValueError(
@@ -479,17 +476,16 @@ def load_modma_mat(
         axis=0,
     )
 
-    try:
-        sfreq = float(
-            np.asarray(
-                _get_struct_field(
-                    eeg,
-                    "srate",
-                )
-            ).squeeze()
-        )
-    except Exception:
-        sfreq = 250.0
+    # Keep the release-specific 250 Hz fallback only for absent metadata.
+    rates = [mat[k] for k in ("samplingRate", "sfreq", "srate") if k in mat]
+    if not matrix and hasattr(eeg, "srate"):
+        rates = [eeg.srate]
+    if any(np.asarray(r).size != 1 or np.asarray(r).dtype.kind not in "fiu" for r in rates):
+        raise ValueError(f"{mat_path.name}: expected a scalar sampling rate")
+    values = {float(np.asarray(r).item()) for r in rates}
+    if len(values) > 1:
+        raise ValueError(f"{mat_path.name}: conflicting sampling rates")
+    sfreq = next(iter(values), 250.0)
 
     if (
         not np.isfinite(sfreq)

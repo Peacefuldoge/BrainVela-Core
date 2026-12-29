@@ -24,7 +24,8 @@ with TemporaryDirectory() as output:
 
 ## 选择记录与窗口
 
-- `inspect_numeric(tools, source, *, input_sfreq=None, input_channels=None, mat_unit="uV", max_uncompressed_bytes=536870912)` 读取 NPY 或 NPZ 的数组头和必要元数据。返回 `kind`、原始 `shape`、按通道方向解释后的 `n_samples`、`sfreq`、`channels`、`source_unit` 和展开字节数。预检不检查全部信号样本。
+- `inspect_numeric(tools, source, *, input_sfreq=None, input_channels=None, mat_unit="uV", max_uncompressed_bytes=536870912)` 读取 NPY、NPZ 或数值 MAT 的数组头和必要元数据。返回 `kind`、原始 `shape`、按通道方向解释后的 `n_samples`、`sfreq`、`channels`、`source_unit` 和展开字节数。预检不检查全部信号样本。
+- MAT 支持二维实数矩阵 `EEG` 或 `data`，采样率使用 `samplingRate`、`sfreq`、`srate`，缺失或冲突时请明确提供 `input_sfreq`。默认通道在前，按 `mat_unit` 解释输入单位。每次切换片段时 SciPy 读取完整信号变量，文件和矩阵均受预览体积上限约束。EEGLAB 结构体请先预处理，v7.3 请先转换。
 - `signal_preview(tools, source, *, window=0, channels=None, max_windows=32, max_points=1000, zoom=1, offset=0, input_sfreq=None, input_channels=None, mat_unit="uV")` 中的 `window` 从 0 开始。默认显示前 8 个通道，可按名称指定 1–32 个通道及顺序。`max_points` 允许 2–2048，`max_windows` 允许 1–128。
 - `zoom` 取 1、2、4 或 8，缩放后的区域应至少包含两个采样点。`offset` 取 0–1，对应可平移区间内从最左到最右的位置。Core 直接取可见范围的原始采样点，边缘包含用于绘制跨界线段的相邻点。平移与缩放不改变完整片段的统计量、频谱、连接和趋势。绘制波形时请按实际时间定位，不能假定采样间距始终均匀。
 - 三维窗口 NPZ 的维度顺序为窗口、通道、采样点。使用 Core 的 `read_npz` 均匀抽窗并确保包含所选窗口，`window_indices` 列出实际索引。缺少有效 `sfreq` 时需先补齐文件。单位来自 `data_unit`，缺失时沿用 Core 的 µV 假设。

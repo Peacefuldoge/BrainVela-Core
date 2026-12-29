@@ -563,11 +563,21 @@ def load_raw(path: Path, *, input_sfreq: float | None = None,
             sfreq = input_sfreq if input_sfreq is not None else float(z['sfreq']) if 'sfreq' in z else None
             names = input_channels if input_channels is not None else list(z['channel_names'].astype(str)) if 'channel_names' in z else None
     elif suffix == '.mat':
-        mat = loadmat(path, squeeze_me=True, struct_as_record=False)
-        if 'EEG' in mat:
+        from eeg_agent.mat import StructuredEEG, matrix_header, read_matrix, sampling_rate
+        try:
+            key, shape, _, sfreq = matrix_header(path, input_sfreq)
+        except StructuredEEG:
+            mat = loadmat(path, squeeze_me=True, struct_as_record=False,
+                          variable_names=['EEG', 'sfreq', 'srate', 'samplingRate'])
             eeg = mat['EEG']
+            if isinstance(eeg, np.ndarray) or not hasattr(eeg, 'data'):
+                raise ValueError('Expected a single EEG structure with EEG.data')
             data = np.asarray(eeg.data)
-            sfreq = input_sfreq if input_sfreq is not None else float(np.asarray(eeg.srate).squeeze())
+            if data.ndim == 1:
+                data = data[None, :]
+            if data.dtype.kind not in 'fiu':
+                raise ValueError('EEG.data must contain real numeric samples')
+            sfreq = sampling_rate({'srate': eeg.srate} if hasattr(eeg, 'srate') else mat, input_sfreq)
             if input_channels is not None:
                 names = input_channels
             else:
@@ -578,12 +588,9 @@ def load_raw(path: Path, *, input_sfreq: float | None = None,
                     flat = np.asarray(locs).reshape(-1)
                     assumed = any(not hasattr(item,'labels') for item in flat)
                     names = [str(getattr(item, 'labels', f'EEG{i+1}')) for i, item in enumerate(flat)]
-        elif 'data' in mat:
-            data = np.asarray(mat['data'])
-            sfreq = input_sfreq if input_sfreq is not None else float(np.asarray(mat.get('sfreq', mat.get('srate', np.nan))).squeeze())
-            names = input_channels
         else:
-            raise ValueError('MAT should contain EEG.data/srate or data+sfreq')
+            data = read_matrix(path, key, shape)
+            names = input_channels
     else:
         raise ValueError(f'Unsupported file type: {suffix}')
     if data.ndim != 2:

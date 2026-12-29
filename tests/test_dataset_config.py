@@ -246,6 +246,17 @@ def test_example_index_is_usable_without_private_data(tmp_path):
     assert any(r.skip for r in records)
 
 
+def test_modma_matrix_uses_stored_rate(tmp_path):
+    from scipy.io import savemat
+
+    source = tmp_path / "synthetic.mat"
+    matrix = np.arange(129 * 50).reshape(129, 50)
+    savemat(source, {"EEG": matrix, "samplingRate": 500})
+    data, sfreq, _, info = datasets.modma.load_modma_mat(source)
+    np.testing.assert_array_equal(matrix, data)
+    assert sfreq == info["mat_sfreq"] == 500
+
+
 def test_release_reader_rejects_fdt_redirected_by_set_header(tmp_path):
     from scipy.io import savemat
 

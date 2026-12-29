@@ -42,10 +42,15 @@ def _integer(value, name, low, high):
     return value
 
 
-def _numeric_header(path, limit):
+def _numeric_header(path, limit, input_sfreq):
     size = path.stat().st_size
     if size > limit:
         raise ValueError(f"文件超过读取上限 (limit {limit} bytes)，请分段保存")
+    if path.suffix.lower() == ".mat":
+        from .mat import matrix_header
+
+        key, shape, dtype, rate = matrix_header(path, input_sfreq, limit)
+        return math.prod(shape) * dtype.itemsize, shape, dtype, {"sfreq": rate, "mat_key": key}, set()
     if path.suffix.lower() == ".npy":
         with path.open("rb") as stream:
             shape, _, dtype = _header(stream, "data", size)
@@ -109,15 +114,15 @@ def inspect_numeric(
     max_uncompressed_bytes: int = _MAX_BYTES,
 ) -> dict:
     """Inspect numeric headers without loading EEG, including load_raw's 2D overrides."""
-    path = tools._resolve(source, suffix={".npz", ".npy"})
+    path = tools._resolve(source, suffix={".npz", ".npy", ".mat"})
     limit = min(
         _integer(max_uncompressed_bytes, "max_uncompressed_bytes", 1, 2**63 - 1),
         int(tools.max_source_mb * _MIB),
     )
     try:
-        size, shape, dtype, fields, names = _numeric_header(path, limit)
+        size, shape, dtype, fields, names = _numeric_header(path, limit, input_sfreq)
     except (BadZipFile, EOFError, NotImplementedError, OSError) as exc:
-        raise ValueError("无法读取 NPY/NPZ 数组头，请检查文件是否完整") from exc
+        raise ValueError("无法读取 NPY/NPZ/MAT 数组头，请检查文件是否完整") from exc
     if len(shape) not in (2, 3) or min(shape) <= 0 or dtype.kind not in "fiu":
         raise ValueError("data 需要非空的二维连续信号或三维窗口信号，且必须是实数")
     continuous = len(shape) == 2
@@ -168,6 +173,7 @@ def inspect_numeric(
         "source_unit": unit,
         "unit_assumed": "data_unit" not in fields,
         "uncompressed_bytes": size,
+        **({"mat_key": fields["mat_key"]} if "mat_key" in fields else {}),
         "has_window_times": (
             "window_times_sec.npy" in names or {"window_start_sec.npy", "window_end_sec.npy"} <= names
         ),
@@ -270,9 +276,16 @@ def _windowed(info, window, max_windows):
 
 
 def _numeric_slice(info, start, stop):
-    """Read only the selected 2D rows/columns. ZIP seeks may inflate skipped bytes."""
+    """Slice NPY/NPZ streams. SciPy loads the selected MAT variable in full."""
     path = Path(info["source"])
     channels = len(info["channels"])
+    if path.suffix.lower() == ".mat":
+        from .mat import read_matrix
+
+        matrix = read_matrix(path, info["mat_key"], info["shape"])
+        if matrix.shape[0] != channels:
+            matrix = matrix.T
+        return matrix[:, start:stop].copy(), None
     positions = None
     with ExitStack() as stack:
         if path.suffix.lower() == ".npz":
@@ -357,7 +370,7 @@ def _read(
     windowed_only=False,
 ):
     path = tools._resolve(
-        source, suffix={".npz"} if windowed_only else {".npz", ".npy", ".edf", ".bdf"}
+        source, suffix={".npz"} if windowed_only else {".npz", ".npy", ".mat", ".edf", ".bdf"}
     )
     if path.suffix.lower() in {".edf", ".bdf"}:
         import mne

@@ -184,6 +184,7 @@ class EEGTools:
                        mat_unit=args.mat_unit)
         try:
             return {'source':str(path),'kind':'continuous','channels':list(raw.ch_names),
+                    'shape':[len(raw.ch_names),int(raw.n_times)],
                     'channels_assumed':bool(getattr(raw,'_eeg_channels_assumed',False)),
                     'n_channels':len(raw.ch_names),'sfreq':float(raw.info['sfreq']),
                     'duration_seconds':round(raw.n_times/float(raw.info['sfreq']),3),
