@@ -12,10 +12,10 @@ from pathlib import Path
 
 from . import __version__
 
-BRANCH = "feat/eeg-transforms-v0.4.2"
+BRANCH = "v0.4.2"
 PINS = {
     "UI": "55875d93ad70006b950f7c622afaf427560e260d",
-    "RAG": "503730d445dd097a9ba3233daf337200f0e023b5",
+    "RAG": "6be8a97f917b235e5d77ba1e877694bf4a43a051",
 }
 ENTRIES = {"UI": "eeg_agent_ui/web_launcher.py", "RAG": "src/eeg_agent_rag/workbench.py"}
 

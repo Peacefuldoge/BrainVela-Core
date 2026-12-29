@@ -36,7 +36,7 @@ python -m eeg_agent
 启动器会打开 [本机工作台](http://127.0.0.1:8002)，默认开启本地知识库。已安装新版 Core 后也可用 `eeg-agent-workbench`。按 Ctrl+C 结束。原有的 `import eeg_agent` 和预处理脚本不会触发克隆、安装或启动服务。
 
 1. 优先使用与 Core 并列的 `EEG-Agent-UI` 和 `EEG-Agent-RAG`。从安装包启动时，默认查找 `~/.eeg-agent/0.4.2/`。本地组件和已安装的 Python 包能够通过检查时直接使用。
-2. 缺少组件时从 GitHub 的 `Peacefuldoge` 仓库克隆，固定在 `feat/eeg-transforms-v0.4.2` 的配套提交（UI `55875d9`，RAG `503730d`）。新副本以 detached HEAD 方式检出。不会更新、重置或覆盖已有仓库。已有目录不完整时会停止并提示。
+2. 缺少组件时从 GitHub 的 `Peacefuldoge` 仓库克隆，固定在 `v0.4.2` 的配套提交（UI `55875d9`，RAG `6be8a97`）。新副本以 detached HEAD 方式检出。不会更新、重置或覆盖已有仓库。已有目录不完整时会停止并提示。
 3. 需要安装时在 Core 源码目录内创建 `.venv-workbench-主版本.次版本`。指定组件目录或使用已安装的 Core 时，该环境位于组件目录内。环境可读取当前 Python 的已有依赖。pip 将安装 Core 的 agent 依赖、UI 的 web 依赖及启用的 RAG。首次运行可能需要访问 GitHub 和 Python 包源，不会下载大模型权重。
 
 | 命令 | 用途 |

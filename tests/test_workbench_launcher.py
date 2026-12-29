@@ -32,7 +32,7 @@ def calls(monkeypatch, tmp_path):
             stage = Path(cmd[-1])
             name = stage.name.split("-")[-1]
             assert cmd[-2] == f"https://github.com/Peacefuldoge/EEG-Agent-{name}.git"
-            assert "core.longpaths=true" in cmd and wb.BRANCH in cmd
+            assert "core.longpaths=true" in cmd and cmd[cmd.index("--branch") + 1] == "v0.4.2"
             repo(stage.parent, name)
         if cmd[1:3] == ["-m", "venv"]:
             folder = Path(cmd[-1])
