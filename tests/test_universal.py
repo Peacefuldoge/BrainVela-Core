@@ -1,6 +1,7 @@
 """Synthetic tests; no private EEG dataset files needed."""
 import json
 import sys
+from contextlib import nullcontext
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -26,7 +27,10 @@ def make_raw(channels=8, sfreq=250., seconds=12.):
 def test_shaping(channels,target,seconds):
     raw = make_raw(channels=channels, seconds=12.)
     cfg = Settings(channel_count=target, window_seconds=seconds, use_ica=False)
-    arrays, info = preprocess_raw(raw, cfg)
+    expected = pytest.warns(RuntimeWarning, match="Single-channel CAR") if target == 1 else nullcontext()
+    with expected:
+        arrays, info = preprocess_raw(raw, cfg)
+    assert info['reference'] == ('unchanged (single channel)' if target == 1 else 'CAR')
     assert arrays['data'].shape[1:] == (target, round(seconds * 250))
     assert arrays['fc'].shape == (len(arrays['data']), target, target)
     assert len(arrays['channel_names']) == target

@@ -1,22 +1,62 @@
 """Validated, allowlisted EEG tools; never execute shell/code from model output."""
 from __future__ import annotations
-from dataclasses import dataclass
-from pathlib import Path
-import hashlib
+
 import csv
 import json
 import re
 import uuid
-from .science import review_preprocessing
-from .reproducibility import ArtifactCache, sha256_file, provenance, json_write_atomic, environment_info, source_bundle
-from typing import Callable
+from collections.abc import Callable
+from dataclasses import dataclass
+from pathlib import Path
+from threading import Lock
 
 import numpy as np
 
-from .schema import (StrictModel, InspectArgs, PreprocessArgs, SpectrumArgs,
-                     ConnectivityArgs, VisualizeArgs, FeatureArgs, QcArgs, IntegrityArgs, BatchArgs, ProposalArgs, QualityReportArgs, MetadataArgs)
+from .numeric import array_header, generated_channel_names
+from .reproducibility import (
+    ArtifactCache,
+    environment_info,
+    json_write_atomic,
+    provenance,
+    sha256_file,
+    source_bundle,
+    source_paths,
+)
+from .schema import (
+    BatchArgs,
+    ConnectivityArgs,
+    FeatureArgs,
+    InspectArgs,
+    IntegrityArgs,
+    MetadataArgs,
+    PreprocessArgs,
+    ProposalArgs,
+    QcArgs,
+    QualityReportArgs,
+    SpectrumArgs,
+    StrictModel,
+    VisualizeArgs,
+)
+from .science import review_preprocessing
+
+# pyplot owns process-wide state. Serialize both Agent and direct plots.
+_FIGURE_LOCK = Lock()
 
 SUPPORTED_RAW = {'.edf','.bdf','.set','.vhdr','.fif','.cnt','.npy','.npz','.mat'}
+
+def _npz_channels(z, shape, override=None):
+    """Resolve the same continuous layout as load_raw and window names as read_npz."""
+    continuous = len(shape) == 2
+    names = override if continuous else None
+    if names is None and 'channel_names' in z:
+        names = list(map(str,z['channel_names']))
+    transpose = continuous and names is not None and len(names)==shape[1] and len(names)!=shape[0]
+    count = shape[-1] if transpose else shape[-2]
+    assumed = names is None or ((not continuous or override is None) and generated_channel_names(z))
+    if names is None:
+        prefix = 'EEG' if continuous else 'Ch'
+        names = [f'{prefix}{i+1}' for i in range(count)]
+    return names, assumed, transpose, count
 
 @dataclass
 class ToolSpec:
@@ -91,13 +131,21 @@ class EEGTools:
             raise ValueError(f'Unexpected file extension: {p.suffix}')
         if p.stat().st_size > self.max_source_mb * 1024 * 1024:
             raise ValueError(f'Input exceeds configured {self.max_source_mb} MB limit')
+        if p.suffix.lower() in {'.vhdr', '.set', '.fif'}:
+            for item in source_paths(p, data_root=self.data_root, upload_root=self.output_root/'uploads'):
+                if item.stat().st_size > self.max_source_mb * 1024 * 1024:
+                    raise ValueError('Input EEG companion exceeds source size limit')
         return p
 
-    def invoke(self, name: str, arguments: dict) -> dict:
+    def invoke(self, name: str, arguments: dict, *, input_proof=None) -> dict:
         if name not in self.registry:
             raise ValueError(f'Unknown tool: {name}')
         spec = self.registry[name]
         parsed = spec.args.model_validate(arguments)
+        if input_proof is not None:
+            if name not in ("batch_preprocess","preprocess_eeg"):
+                raise ValueError("Only preprocessing accepts an input proof")
+            return spec.callback(parsed,input_proof=input_proof)
         return spec.callback(parsed)
 
     def openai_schemas(self) -> list[dict]:
@@ -111,24 +159,39 @@ class EEGTools:
         path = self._resolve(args.source,suffix=SUPPORTED_RAW)
         if path.suffix.lower() == '.npz':
             with np.load(path,allow_pickle=False) as z:
-                if 'data' in z and z['data'].ndim == 3:
-                    x = z['data']
-                    channels = [str(c) for c in z['channel_names']] if 'channel_names' in z else [f'EEG{i+1}' for i in range(x.shape[1])]
+                if z.files.count('data') != 1:
+                    raise ValueError('Expected a unique data array in EEG NPZ')
+                # Inspection needs only a shape. Leave data decoding to the
+                # requested analysis, or to load_raw below for continuous EEG.
+                member = z.zip.getinfo('data.npy')
+                with z.zip.open(member) as stream:
+                    shape, _, dtype = array_header(stream, 'data', member.file_size)
+                if len(shape) not in (2, 3) or min(shape) < 1 or dtype.kind not in 'fiu':
+                    raise ValueError('Expected real 2D or 3D EEG data')
+                if len(shape) == 3:
+                    channels, assumed, _, count = _npz_channels(z,shape)
+                    if len(channels)!=count:raise ValueError('Channel names length mismatch')
+                    sfreq = float(z['sfreq'].item())
+                    if not np.isfinite(sfreq) or sfreq <= 0:
+                        raise ValueError('Expected finite positive sfreq')
                     return {'source':str(path),'kind':'preprocessed','channels':channels,
-                            'n_channels':len(channels),'n_windows':int(x.shape[0]),
-                            'samples_per_window':int(x.shape[2]),'sfreq':float(z['sfreq']),
-                            'duration_seconds':round(x.shape[0]*x.shape[2]/float(z['sfreq']),2)}
+                            'channels_assumed':assumed,
+                            'n_channels':len(channels),'n_windows':shape[0],
+                            'samples_per_window':shape[2],'sfreq':sfreq,
+                            'duration_seconds':round(shape[0]*shape[2]/sfreq,2)}
         from eeg_universal import load_raw
-        raw = load_raw(path, input_sfreq=args.input_sfreq, input_channels=args.input_channels)
+        raw = load_raw(path, input_sfreq=args.input_sfreq, input_channels=args.input_channels,
+                       mat_unit=args.mat_unit)
         try:
             return {'source':str(path),'kind':'continuous','channels':list(raw.ch_names),
+                    'channels_assumed':bool(getattr(raw,'_eeg_channels_assumed',False)),
                     'n_channels':len(raw.ch_names),'sfreq':float(raw.info['sfreq']),
                     'duration_seconds':round(raw.n_times/float(raw.info['sfreq']),3),
                     'annotation_count':len(raw.annotations)}
         finally:
             raw.close()
 
-    def preprocess_eeg(self,args:PreprocessArgs):
+    def preprocess_eeg(self,args:PreprocessArgs, *, input_proof=None):
         source=self._resolve(args.source,suffix=SUPPORTED_RAW)
         params=args.model_dump(exclude={'source','use_cache'})
         review=review_preprocessing(params,input_sfreq=args.input_sfreq)
@@ -140,24 +203,29 @@ class EEGTools:
             result['scientific_warnings']=list(review.warnings)
             return result
         extras=[self._resolve(args.events_tsv,output_allowed=False,suffix={'.tsv'})] if args.events_tsv else []
-        for item in source_bundle(source,data_root=self.data_root,extras=extras):
-            if item['size_bytes'] > self.max_source_mb*1024*1024:
+        bundle = {'data_root': self.data_root, 'upload_root': self.output_root/'uploads', 'extras': extras}
+        for item in source_paths(source, **bundle):
+            if item.stat().st_size > self.max_source_mb*1024*1024:
                 raise ValueError('Input EEG companion exceeds source size limit')
         from eeg_universal import PREPROCESS_VERSION
         algorithm = f'preprocess-v{PREPROCESS_VERSION}'
         if args.use_cache:
-            return self.cache.execute(source,params,algorithm,compute,
-                                      data_root=self.data_root,extras=extras)
+            return self.cache.execute(source,params,algorithm,compute,input_proof=input_proof,**bundle)
+        if input_proof is not None and source_bundle(source,**bundle)!=input_proof:
+            raise ValueError("Input changed after approval. Preview the recording again.")
         result=compute()
         artifact=Path(result['output_npz'])
         manifest=artifact.with_suffix('.provenance.json')
-        json_write_atomic(manifest,provenance(source,params,algorithm=algorithm,output=artifact,
-                                                   data_root=self.data_root,extras=extras))
+        prov=provenance(source,params,algorithm=algorithm,output=artifact,**bundle)
+        if input_proof is not None and prov['source_bundle']!=input_proof:
+            raise ValueError("Input changed during preprocessing. Preview the recording again.")
+        json_write_atomic(manifest,prov)
+        result['artifact_sha256']['provenance_json']=sha256_file(manifest)
         return {**result,'cache_hit':False,'cache_key':None,'provenance_json':str(manifest)}
 
     def _preprocess_uncached(self,args:PreprocessArgs):
         src = self._resolve(args.source,suffix=SUPPORTED_RAW)
-        from eeg_universal import Settings, load_raw, preprocess_raw, load_blocks
+        from eeg_universal import Settings, load_blocks, load_raw, preprocess_raw
         cfg = Settings(target_sfreq=args.target_sfreq, window_seconds=args.window_seconds,
                        stride_seconds=args.stride_seconds, bandpass_low=args.bandpass_low,
                        bandpass_high=args.bandpass_high, notch_freqs=tuple(args.notch_freqs),
@@ -191,8 +259,12 @@ class EEGTools:
         meta['source_file']=str(src)
         arrays['metadata_json']=np.asarray(json.dumps(meta,ensure_ascii=False,default=str))
         np.savez_compressed(dest,**arrays)
-        from .quality_reports import (write_quality_report, standardized_output_metadata,
-                                      validate_output_metadata)
+        from .quality_reports import (
+            quality_snapshot,
+            standardized_output_metadata,
+            validate_output_metadata,
+            write_quality_report,
+        )
         qc_files=write_quality_report(qc_comparison,job_dir)
         metadata_path=job_dir/'output_metadata.json'
         std_meta=standardized_output_metadata(
@@ -206,13 +278,17 @@ class EEGTools:
                 'window_seconds':meta['effective_window_sec'], 'window_qc':meta['window_qc'],
                 'bad_channel_info':meta['bad_channel_info'],'ica':meta['ica'],
                 'virtual_interpolated_channels':meta['channel_info']['virtual_interpolated_channels'],
+                'qc_snapshot':{**quality_snapshot(qc_comparison),'integrity':'sha256'},
+                'artifact_sha256':{**std_meta['quality']['report_sha256'],
+                                   'output_metadata_json':sha256_file(metadata_path),
+                                   'output_npz':std_meta['data']['sha256']},
                 **qc_files,'qc_comparison_status':qc_comparison['status'],
                 'qc_paired_windows':qc_comparison['paired_windows'],
                 'output_metadata_json':str(metadata_path)}
 
     def analyze_spectrum(self,args:SpectrumArgs):
         src=self._resolve(args.source,suffix={'.npz'})
-        from eeg_visualization import read_npz,psd_estimate,bandpower
+        from eeg_visualization import bandpower, psd_estimate, read_npz
         rec=read_npz(src,max_windows=args.max_windows)
         freqs,power=psd_estimate(rec)
         bands=bandpower(rec)
@@ -225,7 +301,8 @@ class EEGTools:
     def analyze_connectivity(self,args:ConnectivityArgs):
         src=self._resolve(args.source,suffix={'.npz'})
         from eeg_visualization import read_npz
-        from .connectivity import compute_connectivity, DEFAULT_BANDS
+
+        from .connectivity import DEFAULT_BANDS, compute_connectivity
         rec=read_npz(src,max_windows=args.max_windows)
         bands=DEFAULT_BANDS if args.bands is None else args.bands
         output=compute_connectivity(rec.data,rec.sfreq,method=args.method,
@@ -262,18 +339,30 @@ class EEGTools:
         from .qc import assess_windows
         if src.suffix.lower()=='.npz':
             with np.load(src,allow_pickle=False) as z:
-                if 'data' not in z or z['data'].ndim not in (2,3):
+                data=z['data'] if 'data' in z.files else None
+                if data is None or data.ndim not in (2,3):
                     raise ValueError('QC NPZ must contain EEG data [channels,samples] or [windows,channels,samples].')
-                data=z['data'];sfreq=float(np.asarray(z['sfreq']).item())
-                if data.ndim==2:data=data[None,:,:]
-                unit=str(np.asarray(z['data_unit']).item()) if 'data_unit' in z else 'uV'
-                names=list(map(str,z['channel_names'])) if 'channel_names' in z else [f'Ch{i+1}' for i in range(data.shape[1])]
+                sfreq=float(np.asarray(z['sfreq']).item()) if 'sfreq' in z else None
+                unit=str(np.asarray(z['data_unit']).item()).strip() if 'data_unit' in z else (
+                    args.mat_unit if data.ndim == 2 else 'uV')
+                names,assumed,transpose,count=_npz_channels(z,data.shape,args.input_channels)
+                if data.ndim==2:
+                    sfreq=args.input_sfreq or sfreq
+                    if transpose:
+                        data=data.T
+                    data=data[None,:,:max(1,int((sfreq or 0)*args.max_raw_seconds))]
+                if not sfreq or not np.isfinite(sfreq) or sfreq<=0:
+                    raise ValueError('QC requires a valid sampling rate')
+                if len(names)!=count:
+                    raise ValueError('Channel names length mismatch')
                 data=data[:args.max_windows]
         else:
             from eeg_universal import load_raw
-            raw=load_raw(src)
+            raw=load_raw(src, input_sfreq=args.input_sfreq, input_channels=args.input_channels,
+                         mat_unit=args.mat_unit)
             try:
                 sfreq=float(raw.info['sfreq']);names=list(raw.ch_names)
+                assumed=bool(getattr(raw,'_eeg_channels_assumed',False))
                 samples=min(raw.n_times,int(sfreq*args.max_raw_seconds))
                 data=raw.get_data(start=0,stop=samples)[None,:,:]
                 unit='V'
@@ -282,13 +371,15 @@ class EEGTools:
             high_amplitude_uv=args.high_amplitude_uv,line_ratio_limit=args.line_ratio_limit)
         for c in result['channels']:c['name']=names[c['index']]
         result['flagged_channels']=[names[i] for i in result['flagged_channel_indices']]
+        result['channels_assumed']=assumed
         result['source']=str(src)
         return result
 
     def propose_preprocessing(self,args:ProposalArgs):
-        qc=self.assess_eeg_quality(QcArgs(source=args.source,max_windows=args.qc_max_windows))
+        inputs=args.model_dump(exclude={'qc_max_windows'}, exclude_none=True)
+        qc=self.assess_eeg_quality(QcArgs(**inputs,max_windows=args.qc_max_windows))
         # Suggest, do not automatically alter data or silently discard channels.
-        params={'source':args.source,'target_sfreq':min(250.,qc['sfreq']),
+        params={**inputs,'target_sfreq':min(250.,qc['sfreq']),
                 'bandpass_low':.5,'bandpass_high':min(45.,.4*qc['sfreq']),
                 'notch_freqs':[f for f in (50.,60.) if f < min(250.,qc['sfreq'])/2],
                 'use_ica':False,'interpolate_missing':False}
@@ -306,9 +397,9 @@ class EEGTools:
             # Check versioned metadata sidecar for Core-generated outputs.
             sidecar=src.parent/'output_metadata.json'
             if sidecar.is_file():
-                from .quality_reports import validate_output_metadata
+                from .quality_reports import read_verified_reports
                 try:
-                    validate_output_metadata(json.loads(sidecar.read_text(encoding='utf-8')),src)
+                    read_verified_reports(src)
                     report['output_metadata_status']='pass'
                     report['output_metadata_json']=str(sidecar)
                 except (ValueError,KeyError,OSError,TypeError) as error:
@@ -324,51 +415,41 @@ class EEGTools:
                 report['shape']=list(x.shape);report['nonfinite_samples']=bad
                 if bad:report['status']='requires_review';report['issues'].append(f'{bad} non-finite EEG samples')
                 sfreq=float(np.asarray(z['sfreq']).item()) if 'sfreq' in z else 0
-                if sfreq<=0:report['status']='requires_review';report['issues'].append('Invalid or missing sfreq')
+                if x.ndim==2 and args.input_sfreq is not None:sfreq=args.input_sfreq
+                if not np.isfinite(sfreq) or sfreq<=0:report['status']='requires_review';report['issues'].append('Invalid or missing sfreq')
                 report['sfreq']=sfreq
-                if 'channel_names' in z and len(z['channel_names'])!=x.shape[-2]:
+                names,assumed,_,count=_npz_channels(z,x.shape,args.input_channels)
+                report.update(channels=names,channels_assumed=assumed)
+                if len(names)!=count:
                     report['status']='requires_review';report['issues'].append('Channel-name count mismatch')
         else:
-            report.update(self.inspect_eeg(InspectArgs(source=str(src))))
+            report.update(self.inspect_eeg(InspectArgs(**args.model_dump(exclude={'max_windows'}))))
         return report
 
     def compare_eeg_quality(self, args: QualityReportArgs):
         src=self._resolve(args.source,suffix={'.npz'})
-        # Sidecar is tied to a verified processed artifact, not an arbitrary path.
-        self.inspect_output_metadata(MetadataArgs(source=str(src)))
-        path=src.parent/'quality_comparison.json'
-        if not path.is_file():
-            raise FileNotFoundError('No paired QC report; reprocess this recording with Core >=0.4.1')
-        report=json.loads(path.read_text(encoding='utf-8'))
-        from .quality_reports import QC_REPORT_SCHEMA
-        if report.get('schema_id')!=QC_REPORT_SCHEMA:
-            raise ValueError('Unsupported QC comparison schema')
-        return {'source':str(src),'status':report['status'],
-                'paired_windows':report['paired_windows'],
-                'paired_channels':report['paired_channels'],
-                'window_rejection':report['window_rejection'],
-                'summary':report.get('summary',{}),
-                'comparability':report['comparability'],
-                'quality_comparison_json':str(path),
-                'quality_comparison_csv':str(src.parent/'quality_comparison.csv'),
-                'quality_comparison_html':str(src.parent/'quality_comparison.html')}
+        from .quality_reports import read_verified_reports
+        _,report,hashes=read_verified_reports(src)
+        files={f'quality_comparison_{ext}':str(src.parent/f'quality_comparison.{ext}')
+               for ext in ('json','csv','html')}
+        return {'source':str(src),**report,**files,'artifact_sha256':hashes}
 
     def inspect_output_metadata(self,args:MetadataArgs):
         src=self._resolve(args.source,suffix={'.npz'})
         path=src.parent/'output_metadata.json'
         if not path.is_file():
             raise FileNotFoundError('No standardized metadata; reprocess this recording with Core >=0.4.1')
-        from .quality_reports import validate_output_metadata
-        info=json.loads(path.read_text(encoding='utf-8'))
-        validate_output_metadata(info,src)
-        return {'source':str(src),'status':'pass',
+        from .quality_reports import read_verified_reports
+        info,report,hashes=read_verified_reports(src)
+        return {'source':str(src),'status':'pass','artifact_sha256':hashes,
+                'integrity':report['integrity'],
                 'schema_id':info['schema_id'], 'recording':info['recording'],
                 'data':info['data'], 'preprocessing_parameters':info['preprocessing']['parameters'],
                 'quality':info['quality'], 'output_metadata_json':str(path)}
 
-    def batch_preprocess(self,args:BatchArgs):
+    def batch_preprocess(self,args:BatchArgs, *, input_proof=None):
         from .batch import preprocess_dataset
-        return preprocess_dataset(self,**args.model_dump(),progress=self._batch_progress)
+        return preprocess_dataset(self,**args.model_dump(),progress=self._batch_progress,snapshot=input_proof)
 
     @staticmethod
     def _batch_progress(event:dict):
@@ -380,7 +461,7 @@ class EEGTools:
     def extract_features(self, args: FeatureArgs):
         """Produce inspectable, per-window/channel numerical features, not LLM guesses."""
         src = self._resolve(args.source, suffix={'.npz'})
-        from .features import read_feature_npz, extract_handcrafted_features
+        from .features import extract_handcrafted_features, read_feature_npz
         samples, sfreq, channels, indices, unit, source_meta = read_feature_npz(
             src, max_windows=args.max_windows, assume_unit=args.assume_unit,
             return_metadata=True)
@@ -406,7 +487,8 @@ class EEGTools:
             writer.writerow(['window_index', 'subject_id', 'dataset', 'label',
                              'window_start_sec', 'window_end_sec', 'channel', *result.feature_names])
             for w, ix in enumerate(indices):
-                get = lambda key: str(source_meta[key][w]) if key in source_meta else ''
+                def get(key, window=w):
+                    return str(source_meta[key][window]) if key in source_meta else ''
                 times = source_meta['window_times_sec'][w] if 'window_times_sec' in source_meta else ('','')
                 for c, name in enumerate(result.channels):
                     writer.writerow([int(ix), get('subject_ids'), get('dataset_names'),
@@ -468,11 +550,12 @@ class EEGTools:
 
     def visualize_eeg(self,args:VisualizeArgs):
         src=self._resolve(args.source,suffix={'.npz'})
-        from eeg_visualization import visualize_file,choose_plots,make_report_index
+        from eeg_visualization import choose_plots, make_report_index, visualize_file
         plots=choose_plots(args.plots)
         dest=self.output_root/'figures'/uuid.uuid4().hex
         dest.mkdir(parents=True,exist_ok=False)
-        result=visualize_file(src,dest,plots=plots,max_windows=args.max_windows)
+        with _FIGURE_LOCK:
+            result=visualize_file(src,dest,plots=plots,max_windows=args.max_windows)
         make_report_index(dest,[{'record':result['record'],
                                      'figures':[p.relative_to(dest) for p in result['figures']]}])
         return {'source':str(src),'report_html':str(dest/'index.html'),

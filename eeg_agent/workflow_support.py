@@ -24,10 +24,12 @@ def ready_batch(state, tools, cursor, *, max_parallel=3, forbidden=()):
     return chosen or [first]
 
 
-def execute_ready(batch, state, tools):
+def execute_ready(batch, state, tools, *, input_proof=None):
     """Return merge-safe updates; no parallel side effects, ordering is deterministic."""
     if len(batch)==1:
-        return execute_step(batch[0],state,tools)
+        return execute_step(batch[0],state,tools,input_proof=input_proof)
+    if input_proof is not None:
+        raise ValueError('Approval applies to one operation only')
     with ThreadPoolExecutor(max_workers=min(3,len(batch)),thread_name_prefix='eeg-analysis') as pool:
         updates=list(pool.map(lambda step:execute_step(step,state,tools),batch))
     evidence=dict(state.get('evidence',{})); trace=list(state.get('trace',[]));errors=[]

@@ -87,17 +87,18 @@ class EEGRecord:
         return self.data.shape[-1] / self.sfreq
 
 
-def read_npz(path: str | Path, max_windows=64, assume_unit='uV', preferred_window=0) -> EEGRecord:
+def read_npz(path: str | Path, max_windows=64, assume_unit='uV', preferred_window=0,
+             *, window_reader=None) -> EEGRecord:
     """Read both generations of NPZ, with finite checks and explicit units.
 
-    Does not run untrusted pickle content. The `data` arrays are loaded in full
-    before window subsampling because numpy compressed NPZ has no row access.
+    Does not run untrusted pickle content. The optional window reader lets the
+    workbench stream rows while keeping window, metadata and unit logic shared.
     """
     path = Path(path)
     with np.load(path, allow_pickle=False) as z:
-        if 'data' not in z:
+        if 'data' not in z.files:
             raise ValueError(f'{path}: NPZ needs data array')
-        x = z['data']
+        x = z['data'] if window_reader is None else window_reader(z.zip, 'data')
         if x.ndim != 3 or not all(dim > 0 for dim in x.shape):
             raise ValueError(f'{path}: expected (windows,channels,samples), got {x.shape}')
         if x.shape[-1] < 2:
@@ -136,8 +137,8 @@ def read_npz(path: str | Path, max_windows=64, assume_unit='uV', preferred_windo
         else:
             labels = ['Unknown']*len(idx)
         fc = None
-        if 'fc' in z:
-            all_fc = z['fc']
+        if 'fc' in z.files:
+            all_fc = z['fc'] if window_reader is None else window_reader(z.zip, 'fc')
             if all_fc.shape == (n,c,c):
                 fc = np.asarray(all_fc[idx], dtype=np.float64)
             elif all_fc.shape == (c,c):

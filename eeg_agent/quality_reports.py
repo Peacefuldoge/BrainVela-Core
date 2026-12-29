@@ -7,6 +7,8 @@ separately. Never infer clinical quality or that every metric must improve.
 from __future__ import annotations
 
 import csv
+import hashlib
+import json
 from datetime import datetime, timezone
 from html import escape
 from pathlib import Path
@@ -218,6 +220,7 @@ def standardized_output_metadata(*, source:Path, output:Path, arrays:dict, proce
                 'shape':list(map(int,x.shape)),'dimension_order':['window','channel','sample'],
                 'dtype':str(x.dtype),'data_unit':'uV','sfreq_hz':sf,
                 'window_duration_sec':float(x.shape[2]/sf),
+                'channels_assumed':bool(processing_meta.get('channels_assumed',False)),
                 'channels':ch,'n_channels':len(ch),'n_windows':int(x.shape[0]),
                 'window_start_min_sec':float(np.min(times[:,0])),
                 'window_end_max_sec':float(np.max(times[:,1])),
@@ -231,6 +234,7 @@ def standardized_output_metadata(*, source:Path, output:Path, arrays:dict, proce
                          'channel_info':processing_meta.get('channel_info')},
         'quality':{'comparison_status':qc_report['status'],
                    'paired_windows':qc_report['paired_windows'],
+                   'report_sha256':{key:sha256_file(path) for key,path in qc_paths.items()},
                    'report_files':qc_paths,'comparison_schema':QC_REPORT_SCHEMA,
                    'interpretation':'Descriptive QC on retained matched windows, not an unbiased estimate of input quality'},
         'provenance':{'path':str(artifact_provenance),'environment':environment_info()},
@@ -241,7 +245,7 @@ def standardized_output_metadata(*, source:Path, output:Path, arrays:dict, proce
 
 def validate_output_metadata(payload:dict, output:Path|None=None):
     """Fail closed for mismatched output identity, dimensions, channels or unit."""
-    if payload.get('schema_id') != OUTPUT_SCHEMA:
+    if not isinstance(payload,dict) or payload.get('schema_id') != OUTPUT_SCHEMA:
         raise ValueError('Unsupported output metadata schema')
     data=payload.get('data') or {}
     shape=data.get('shape')
@@ -263,3 +267,62 @@ def validate_output_metadata(payload:dict, output:Path|None=None):
             if not np.isclose(float(np.asarray(z['sfreq']).item()),data['sfreq_hz']):
                 raise ValueError('NPZ sfreq inconsistent with sidecar')
     return True
+
+
+def quality_snapshot(report:dict)->dict:
+    """Capture the displayed values even if the report is later removed."""
+    keys=('status','reason','paired_channels','paired_windows','window_rejection','before_status',
+          'after_status','per_channel','summary','comparability','processing_changes','qc_options')
+    return {key:report[key] for key in keys if key in report}
+
+
+def _sidecar(folder:Path, name:str)->bytes:
+    path=folder/name
+    if path.resolve(strict=True)!=path or not path.is_file():
+        raise ValueError(f'Unexpected QC path: {name}')
+    if path.stat().st_size>64*1024**2:
+        raise ValueError(f'QC sidecar too large: {name}')
+    return path.read_bytes()
+
+
+def read_verified_reports(output:Path):
+    """Bind standard metadata and the complete QC set to a particular output NPZ."""
+    output=output.resolve(strict=True)
+    folder=output.parent
+    raw=_sidecar(folder,'output_metadata.json')
+    meta=json.loads(raw.decode('utf-8'))
+    validate_output_metadata(meta,output)
+    data=meta['data']
+    quality=meta.get('quality')
+    if not isinstance(quality,dict) or quality.get('comparison_schema')!=QC_REPORT_SCHEMA:
+        raise ValueError('Unsupported QC report metadata')
+    expected=quality.get('report_sha256')
+    paths=quality.get('report_files')
+    hashes={'output_metadata_json':hashlib.sha256(raw).hexdigest(),'output_npz':data['sha256']}
+    for ext in ('json','csv','html'):
+        key=f'quality_comparison_{ext}'
+        name=f'quality_comparison.{ext}'
+        if not isinstance(paths,dict) or paths.get(key)!=str(folder/name):
+            raise ValueError(f'Unexpected QC path: {name}')
+        content=_sidecar(folder,name)
+        hashes[key]=hashlib.sha256(content).hexdigest()
+        if expected is not None and (not isinstance(expected,dict) or expected.get(key)!=hashes[key]):
+            raise ValueError(f'QC report SHA256 mismatch: {name}')
+        if ext=='json':
+            report=json.loads(content.decode('utf-8'))
+    if (not isinstance(report,dict) or report.get('schema_id')!=QC_REPORT_SCHEMA
+        or report.get('status')!=quality.get('comparison_status')
+        or report.get('paired_windows')!=quality.get('paired_windows')
+        or report.get('retained_windows_total')!=data['n_windows']
+        or report.get('processed_channels')!=data['channels']
+        or report.get('output_sfreq_hz')!=data['sfreq_hz']
+        or report.get('window_rejection')!=meta.get('preprocessing',{}).get('window_qc')):
+        raise ValueError('QC report does not match output recording')
+    if report['status']=='compared':
+        paired=report.get('paired_channels')
+        if (not paired or not isinstance(paired,list) or not set(paired)<=set(data['channels'])
+            or [r['channel'] for r in report.get('per_channel',[])]!=paired):
+            raise ValueError('QC report channels do not match')
+    snapshot=quality_snapshot(report)
+    snapshot['integrity']='sha256' if expected is not None else 'legacy_structure_only'
+    return meta,snapshot,hashes

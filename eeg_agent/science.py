@@ -13,16 +13,31 @@ class ScientificReview:
         return asdict(self) | {'valid': not self.errors}
 
 
+def effective_window(params: dict) -> dict:
+    """Mirror eeg_universal's sample rounding for a complete, validated parameter set."""
+    fs = float(params["target_sfreq"])
+    length = float(params["window_seconds"])
+    stride = float(params.get("stride_seconds") or length)
+    samples = round(length*fs)
+    step = round(stride*fs)
+    if step < 1:
+        raise ValueError("The stride must be at least one sample after rounding.")
+    return {"window_samples":samples, "stride_samples":step,
+            "window_seconds":samples/fs, "stride_seconds":step/fs}
+
+
 def review_preprocessing(params: dict, *, input_sfreq: float | None = None) -> ScientificReview:
     errors, warnings = [], []
     fs = float(params.get('target_sfreq', 250))
     low, high = float(params.get('bandpass_low', .5)), float(params.get('bandpass_high', 45))
-    window = float(params.get('window_seconds', 1))
+    window = float(params.get('window_seconds', 2.0))
     stride = float(params.get('stride_seconds') or window)
     if not (0 <= low < high < fs / 2):
         errors.append('Bandpass frequencies must satisfy 0 <= low < high < target Nyquist.')
     if stride <= 0 or window <= 0:
         errors.append('Window length and stride must be positive.')
+    elif stride * fs <= .5:
+        errors.append('The stride must be at least one sample after rounding.')
     if stride > window:
         warnings.append('Stride exceeds window length; EEG intervals will be skipped.')
     if window * fs < 16:

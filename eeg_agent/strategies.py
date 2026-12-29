@@ -5,13 +5,14 @@ from langgraph.graph import StateGraph,START,END
 from langgraph.graph.message import add_messages
 from langchain_core.messages import AIMessage,HumanMessage,SystemMessage,ToolMessage
 from .schema import Step
-from .execution import execute_step,bind_value
+from .execution import bound_arguments,tool_arguments
 from .model import SYSTEM
 from .workflow_support import ready_batch,execute_ready
 
 class WorkflowState(TypedDict,total=False):
     task:str
     input_path:str
+    input_settings:dict
     strategy:str
     steps:list[dict]
     cursor:int
@@ -26,6 +27,19 @@ class WorkflowState(TypedDict,total=False):
     messages:Annotated[list,add_messages]
     tool_cursor:int
     qc_summary:dict
+
+def _completion_status(state, error):
+    """A final model message cannot turn an unfinished tool call into success."""
+    if state.get('status')=='rejected':
+        return 'rejected'
+    if error:
+        return 'failed'
+    for step in state.get('trace',()):
+        result=step.get('result')
+        if isinstance(result,dict) and (result.get('status')=='partial_failure' or result.get('skipped_plots')):
+            return 'partial_failure'
+    return 'completed'
+
 
 class AgentGraphs:
     def __init__(self, model, tools, *, max_steps:int=12, max_replans:int=1, approval_tools=None):
@@ -45,18 +59,22 @@ class AgentGraphs:
             return arguments
         from langgraph.types import interrupt
         current=dict(arguments)
+        previous=None
         for edit_round in range(3):
             response=interrupt({
                 'type':'approval_required','tool':name,'step_id':step_id,
                 'arguments':dict(current),'edit_round':edit_round,
+                'previous_arguments':previous,
                 'message':'Review scientifically significant EEG parameters before execution.'
             })
             if not isinstance(response,dict):return None
             if 'arguments' in response:
                 changes=response['arguments']
                 if not isinstance(changes,dict):raise ValueError('Approval edits must be a JSON object')
-                if 'source' in changes and changes['source']!=current.get('source'):
+                if any(key in changes and changes[key]!=current.get(key)
+                       for key in ('source','source_dir')):
                     raise ValueError('Approval edits cannot silently change input source')
+                previous=dict(current)
                 current.update(changes)
                 # No execution yet: strict schema and scientific constraints are
                 # checked BEFORE a second explicit human confirmation is requested.
@@ -72,8 +90,19 @@ class AgentGraphs:
                         report=review_preprocessing(current)
                     if report.errors:raise ValueError('; '.join(report.errors))
                 continue
-            return current if response.get('approved') is True else None
+            if response.get('approved') is True:
+                return (current, response['input_proof']) if 'input_proof' in response else current
+            return None
         raise ValueError('Too many approval edits; submit a new task')
+
+    def _review_call(self, name, args, step_id):
+        # Keep the server's proof separate from model-visible tool parameters.
+        decision=self._approval(name,args,step_id)
+        if isinstance(decision,tuple):
+            return decision
+        if decision is True:decision=args  # legacy boolean approval providers
+        if decision is False:decision=None
+        return decision,None
 
     def _run_plan_steps(self,s):
         cursor=s.get('cursor',0)
@@ -81,23 +110,26 @@ class AgentGraphs:
         if not batch:return {'error':'No step at cursor','status':'failed'}
         if s.get('iterations',0)+len(batch)>self.max_steps:
             return {'error':'Step budget exhausted','status':'failed'}
+        proof=None
         if len(batch)==1:
             step=batch[0]
-            try:args=bind_value(step.args,s)
+            try:args=bound_arguments(self.tools,step.tool,step.args,s)
             except Exception as exc:
                 return {'status':'failed','error':f'{type(exc).__name__}: {exc}',
                     'trace':list(s.get('trace',[]))+[{'step':step.id,'tool':step.tool,'status':'error','error':str(exc)}]}
-            authorized=self._approval(step.tool,args,step.id)
-            if authorized is True:authorized=args  # support legacy boolean approval providers
-            if authorized is False:authorized=None
+            authorized,proof=self._review_call(step.tool,args,step.id)
             if authorized is None:
                 return {'status':'rejected','error':'User denied '+step.tool,
                     'trace':list(s.get('trace',[]))+[{'step':step.id,'tool':step.tool,'status':'rejected'}]}
             # If edited, preserve concrete values rather than rebind original refs.
             batch=[step.model_copy(update={'args':authorized})]
         for step in batch:self._progress(step.tool,'started')
-        outcome=execute_ready(batch,s,self.tools)
-        for step in batch:self._progress(step.tool,'completed')
+        outcome=execute_ready(batch,s,self.tools,input_proof=proof)
+        for step in batch:self._progress(step.tool,'failed' if outcome.get('error') else 'completed')
+        if proof is not None and outcome.get('error'):
+            # The approved inputs no longer match, or preprocessing failed.
+            # Do not propose another operation using an obsolete approval.
+            outcome['status']='failed'
         outcome.update(cursor=cursor+len(batch),iterations=s.get('iterations',0)+len(batch))
         # A flagged QC response is a planning signal, not an authorization to
         # silently interpolate or discard electrodes.
@@ -110,7 +142,8 @@ class AgentGraphs:
 
     def _qc_preflight(self,s):
         try:
-            qc=self.tools.invoke('assess_eeg_quality',{'source':s['input_path'],'max_windows':16,'max_raw_seconds':20})
+            qc=self.tools.invoke('assess_eeg_quality',{'source':s['input_path'],'max_windows':16,
+                                 'max_raw_seconds':20,**(s.get('input_settings') or {})})
             return {'qc_summary':qc}
         except Exception as exc:
             return {'qc_summary':{'status':'unavailable','error':f'{type(exc).__name__}: {exc}'}}
@@ -124,6 +157,8 @@ class AgentGraphs:
             pass
 
     def _summary(self,state):
+        if state.get('status')=='failed' and state.get('error'):
+            return {'final_answer':f"Stopped: {state['error']}"}
         try:
             answer=self.model.summarize(state)
         except Exception as exc:
@@ -143,7 +178,7 @@ class AgentGraphs:
                 return {'error':'Step budget exhausted','status':'failed'}
             return self._run_plan_steps(s)
         def route_plan(s):
-            if s.get('status')=='rejected':return 'finish'
+            if s.get('status') in ('rejected','failed'):return 'finish'
             if s.get('error'):
                 return 'summary' if s.get('replans',0)>=self.max_replans or s.get('iterations',0)>=self.max_steps else 'replan'
             return 'execute' if s.get('cursor',0)<len(s.get('steps',[])) and s.get('iterations',0)<self.max_steps else 'finish'
@@ -152,7 +187,7 @@ class AgentGraphs:
         def finish(s):
             unfinished=s.get('cursor',0)<len(s.get('steps',[]))
             error=s.get('error') or ('Step budget exhausted before plan completion' if unfinished else None)
-            return {'status':'rejected' if s.get('status')=='rejected' else ('failed' if error else 'completed'),'error':error}
+            return {'status':_completion_status(s,error),'error':error}
         g.add_node('qc',self._qc_preflight);g.add_node('plan',plan);g.add_node('execute',execute);g.add_node('replan',replan)
         g.add_node('finish',finish);g.add_node('summary',self._summary)
         g.add_edge(START,'qc');g.add_edge('qc','plan')
@@ -179,7 +214,7 @@ class AgentGraphs:
         def solver(s):
             unfinished=s.get('cursor',0)<len(s.get('steps',[]))
             error=s.get('error') or ('Step budget exhausted before plan completion' if unfinished else None)
-            status='rejected' if s.get('status')=='rejected' else ('failed' if error else 'completed')
+            status=_completion_status(s,error)
             return {'status':status,'error':error,**self._summary({**s,'status':status,'error':error})}
         g.add_node('qc',self._qc_preflight);g.add_node('planner',planner);g.add_node('worker',worker);g.add_node('replan',replan)
         g.add_node('solver',solver)
@@ -187,7 +222,7 @@ class AgentGraphs:
         g.add_conditional_edges('planner',lambda s:'solver' if s.get('error') else 'worker',
                                 {'solver':'solver','worker':'worker'})
         def route_worker(s):
-            if s.get('status')=='rejected':return 'solver'
+            if s.get('status') in ('rejected','failed'):return 'solver'
             if s.get('error'):
                 return 'replan' if s.get('replans',0)<self.max_replans else 'solver'
             return 'solver' if s.get('cursor',0)>=len(s.get('steps',[])) or s.get('iterations',0)>=self.max_steps else 'worker'
@@ -234,31 +269,33 @@ class AgentGraphs:
             try:
                 if len(batch)>3:
                     raise ValueError('Max 3 tool calls per model turn')
-                args=bind_value(kwargs,ctx)
+                args=bound_arguments(self.tools,name,kwargs,ctx)
             except Exception as exc:
                 text=f'{type(exc).__name__}: {exc}'
                 trace.append({'tool':name,'status':'error','error':text})
                 return {'messages':[ToolMessage(content=text[:10000],tool_call_id=call['id'],name=name)],
                         'trace':trace,'evidence':evidence,'latest_npz':latest,'tool_cursor':index+1}
             # Approval is outside try/except: LangGraph uses an exception to pause.
-            approved_args=self._approval(name,args,call['id'])
-            if approved_args is True:approved_args=args
-            if approved_args is False:approved_args=None
+            approved_args,proof=self._review_call(name,args,call['id'])
             if approved_args is None:
                 trace.append({'tool':name,'status':'rejected'})
                 return {'status':'rejected','error':'User denied '+name,'trace':trace,
                         'tool_cursor':index+1}
             try:
                 self._progress(name,'started')
-                result=self.tools.invoke(name,approved_args)
+                approved_args=tool_arguments(self.tools,name,approved_args)
+                result=self.tools.invoke(name,approved_args,**({"input_proof":proof} if proof is not None else {}))
                 self._progress(name,'completed')
                 evidence[f'E{len(evidence)+1}']=result
                 if 'output_npz' in result:latest=result['output_npz']
-                trace.append({'tool':name,'status':'ok','result':result})
+                trace.append({'tool':name,'status':'ok','arguments':approved_args,'result':result})
                 text=str(result)
             except Exception as exc:
                 text=f'{type(exc).__name__}: {exc}'
-                trace.append({'tool':name,'status':'error','error':text})
+                trace.append({'tool':name,'status':'error','arguments':approved_args,'error':text})
+                self._progress(name,'failed')
+                if proof is not None:
+                    return {'trace':trace,'status':'failed','error':text}
             return {'messages':[ToolMessage(content=text[:10000],tool_call_id=call['id'],name=name)],
                     'trace':trace,'evidence':evidence,'latest_npz':latest,'tool_cursor':index+1}
         def route_tools(s):
@@ -273,8 +310,12 @@ class AgentGraphs:
                 tail=s['messages'][-1]
                 if isinstance(tail,AIMessage) and not tail.tool_calls:
                     answer=str(tail.content)
-            return {'status':'rejected' if s.get('status')=='rejected' else ('failed' if s.get('error') else 'completed'),
-                    'final_answer':answer or (f"Stopped: {s.get('error')}" if s.get('error') else 'No final answer')}
+            error=s.get('error')
+            trace=s.get('trace') or []
+            if not error and trace and trace[-1].get('status')=='error':
+                error=trace[-1].get('error') or 'Tool failed'
+            return {'status':_completion_status(s,error),'error':error,
+                    'final_answer':f"Stopped: {error}" if error else (answer or 'No final answer')}
         g.add_node('qc',self._qc_preflight);g.add_node('reason',reason);g.add_node('tools',apply_tools);g.add_node('finish',finish)
         g.add_edge(START,'qc');g.add_edge('qc','reason')
         g.add_conditional_edges('reason',route,{'finish':'finish','tools':'tools'})

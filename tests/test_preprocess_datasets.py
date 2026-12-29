@@ -18,7 +18,7 @@ def recording(seconds=6):
     names = ['Fp1', 'Fp2', 'F3', 'F4', 'Cz', 'P3', 'P4', 'Oz']
     x = np.random.default_rng(4).normal(0, 5e-6, (len(names), 250 * seconds))
     raw = mne.io.RawArray(x, mne.create_info(names, 250, 'eeg'), verbose=False)
-    raw.set_montage('standard_1020')
+    raw.set_montage('colin27_1020')
     return raw
 
 

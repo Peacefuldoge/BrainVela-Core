@@ -11,6 +11,8 @@ This package remains independent of Chainlit, CLI, vLLM, and downloaded model we
 | Document | Description |
 | --- | --- |
 | [README.zh-CN.md](README.zh-CN.md) | Chinese overview, architecture, API, and usage guide |
+| [Signal previews and recording comparisons](docs/preview.zh-CN.md) | Select windows, verify units and channel origins, and compare spectra and Pearson connectivity (Chinese) |
+| [Batch and dataset guide](docs/batch-and-datasets.zh-CN.md) | Preview inputs, retry files, review archived results, and configure dataset roots and TDBRAIN indices (Chinese) |
 | [docs/README_V040.md](docs/README_V040.md) | v0.4.0 extensions: QC tools, batch preprocessing, 6 connectivity metrics, caching, parallel steps |
 | [docs/README_QC_METADATA.md](docs/README_QC_METADATA.md) | v0.4.1 paired pre/post QC reports and standardized `output_metadata.json` |
 | [docs/README_FEATURES.md](docs/README_FEATURES.md) | 34 handcrafted per-window/channel EEG features (`extract_features`) |

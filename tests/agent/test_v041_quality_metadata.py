@@ -123,3 +123,38 @@ def test_no_common_channels_is_explicit_not_comparable():
     quality=paired_quality_report(raw,samples,{'window_qc':{'total':1,'kept':1,'rejected':0}})
     assert quality['status']=='not_comparable'
     assert quality['paired_windows']==0
+
+
+@pytest.mark.parametrize('key',['quality_comparison_json','quality_comparison_csv','quality_comparison_html'])
+def test_qc_report_digests_anchor_all_companions(demo,key):
+    tools,source=demo
+    saved=tools.invoke('preprocess_eeg',{'source':str(source),'use_ica':False})
+    args={'source':saved['output_npz']}
+    file=Path(saved[key])
+    file.write_bytes(file.read_bytes()+b' ')
+    for tool in ('compare_eeg_quality','inspect_output_metadata'):
+        with pytest.raises(ValueError,match='SHA256'):
+            tools.invoke(tool,args)
+    assert tools.invoke('validate_eeg',args)['output_metadata_status']=='invalid'
+
+
+def test_legacy_qc_companions_are_confined_and_must_match_recording(demo):
+    tools,source=demo
+    saved=tools.invoke('preprocess_eeg',{'source':str(source),'use_ica':False})
+    args={'source':saved['output_npz']}
+    path=Path(saved['output_metadata_json'])
+    meta=json.loads(path.read_text(encoding='utf-8'))
+    meta['quality'].pop('report_sha256',None)
+    path.write_text(json.dumps(meta),encoding='utf-8')
+    legacy=tools.invoke('compare_eeg_quality',args)
+    assert legacy['per_channel'] and legacy['integrity']=='legacy_structure_only'
+    report=Path(saved['quality_comparison_json'])
+    value=json.loads(report.read_text(encoding='utf-8'))
+    value['processed_channels'].reverse()
+    report.write_text(json.dumps(value),encoding='utf-8')
+    with pytest.raises(ValueError,match='QC report'):
+        tools.invoke('compare_eeg_quality',args)
+    meta['quality']['report_files']['quality_comparison_json']=str(source.parent/report.name)
+    path.write_text(json.dumps(meta),encoding='utf-8')
+    with pytest.raises(ValueError,match='QC path'):
+        tools.invoke('compare_eeg_quality',args)

@@ -130,6 +130,7 @@ class RAGClient:
             )
             citations.append({
                 'id': f'S{idx}',
+                **{key:hit[key] for key in ('document_id','chunk_id') if hit.get(key)},
                 'title': hit.get('title', ''),
                 'source': hit.get('source', ''),
                 'year': hit.get('year'),

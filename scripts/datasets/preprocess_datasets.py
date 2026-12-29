@@ -8,7 +8,8 @@ from dataclasses import asdict, dataclass
 from datetime import datetime, timedelta, timezone
 from itertools import groupby, repeat
 import json
-from pathlib import Path
+import os
+from pathlib import Path, PureWindowsPath
 import re
 import shutil
 import sys
@@ -30,12 +31,10 @@ import MODMA_FINAL as modma
 import PREDCT_FINAL as predct
 import TDBRAIN_FINAL as tdbrain
 from channel_layout import STANDARD_26, STANDARD_64
-from eeg_agent.reproducibility import environment_info, json_write_atomic, sha256_file
+from eeg_agent.reproducibility import environment_info, json_write_atomic, sha256_file, source_paths
 from eeg_universal import PREPROCESS_VERSION, Settings, clean_raw, load_raw, window_cleaned_raw
 
 
-ROOT = Path('D:/ZZZ/Dataset')
-INDEX = _REPO_ROOT.parent / 'EEG_Preprocess_old/TDBRAIN_MDD_HC_EC_MDD_EO_index.csv'
 MONTAGE = 'colin27_1020'
 EC, EO = 'Eyes Closed', 'Eyes Open'
 LINE = {'PRED_CT': 60, 'HBN': 60, 'MODMA': 50, 'TDBRAIN': 50, 'TDBRAIN_V3_2': 50, 'LEMON': 50}
@@ -63,15 +62,23 @@ class Recording:
     state: str | None = None
     diagnosis: str | None = None
     skip: str | None = None
+    raw_root: Path | None = None
+
+
+def _inside(root: Path, path: Path) -> Path:
+    resolved = path.resolve()
+    if not resolved.is_relative_to(root.resolve()):
+        raise ValueError(f'Input outside data root {root}: {path}')
+    return resolved
 
 
 def modma_labels(root):
-    files = list((root / 'modma').rglob('subjects_information_EEG_128channels_resting*.xlsx'))
+    files = list(_inside(root, root / 'modma').rglob('subjects_information_EEG_128channels_resting*.xlsx'))
     if not files:
         return None
     if len(files) != 1:
         raise ValueError('Ambiguous MODMA subject tables')
-    table = pd.read_excel(files[0], dtype=str, usecols=['subject id', 'type'])
+    table = pd.read_excel(_inside(root, files[0]), dtype=str, usecols=['subject id', 'type'])
     labels = {}
     for subject, group in table.itertuples(index=False, name=None):
         subject = str(subject).strip().zfill(8)
@@ -81,7 +88,55 @@ def modma_labels(root):
     return labels
 
 
-def discover(root: Path, index: Path, datasets=None) -> list[Recording]:
+def _tdbrain_rows(index: Path | None):
+    if index is None or not index.is_file():
+        raise FileNotFoundError(
+            f'TDBRAIN requires a readable CSV via --tdbrain-index or EEG_TDBRAIN_INDEX '
+            f'(received {index}). See scripts/datasets/tdbrain_index.example.csv.')
+    required = {'TDBRAIN_ID', 'formal_status', 'task', 'bdf_relative_path'}
+    # save_window names each output by source stem, including across subdirectories.
+    output_names = set()
+    rows = []
+    with index.open(encoding='utf-8-sig', newline='') as stream:
+        reader = csv.DictReader(stream, strict=True)
+        fields = reader.fieldnames or []
+        missing = required.difference(fields)
+        if missing:
+            raise ValueError(f'{index}: missing columns {", ".join(sorted(missing))}')
+        if len(fields) != len(set(fields)):
+            raise ValueError(f'{index}: duplicate CSV columns')
+        for row in reader:
+            location = f'{index}, line {reader.line_num}'
+            if None in row:
+                raise ValueError(f'{location}: extra CSV fields')
+            for field in sorted(required):
+                row[field] = (row[field] or '').strip()
+                if not row[field]:
+                    raise ValueError(f'{location}: missing {field}')
+            if row['task'] not in ('restEC', 'restEO'):
+                raise ValueError(f'{location}: task must be restEC or restEO')
+            if row['formal_status'] not in ('MDD', 'HEALTHY', 'HC'):
+                raise ValueError(f'{location}: formal_status must be MDD, HEALTHY or HC')
+            # Accept indices exported on either platform, never drives, UNC paths or traversal.
+            relative = PureWindowsPath(row['bdf_relative_path'])
+            if (relative.anchor or '..' in relative.parts or ':' in str(relative)
+                    or relative.suffix.lower() != '.bdf'):
+                raise ValueError(f'{location}: bdf_relative_path must be a relative BDF path inside the release')
+            filename = relative.stem.casefold()
+            if filename in output_names:
+                raise ValueError(f'{location}: duplicate BDF output name {relative.name}')
+            output_names.add(filename)
+            row['bdf_relative_path'] = Path(*relative.parts)
+            rows.append(row)
+    if not rows:
+        raise ValueError(f'{index}: empty TDBRAIN index, no rows')
+    return rows
+
+
+def discover(root: Path, index: Path | None = None, datasets=None) -> list[Recording]:
+    root = root.resolve()
+    needs_index = not datasets or not set(datasets).isdisjoint(TDBRAIN_DATASETS)
+    tdbrain_rows = _tdbrain_rows(index) if needs_index else []
     dirs = {
         'PRED_CT': (root / 'ds003478', 'sub-*/eeg/*_task-Rest_run-*_eeg.set'),
         'HBN': (root / 'ds005505', 'sub-*/eeg/*_task-RestingState_eeg.set'),
@@ -96,10 +151,14 @@ def discover(root: Path, index: Path, datasets=None) -> list[Recording]:
             labels = modma_labels(root)
             if labels is None and datasets:
                 raise FileNotFoundError('MODMA resting subject table required for batch processing')
-        sources = sorted(directory.glob(pattern))
+        sources = sorted(_inside(root, source) for source in _inside(root, directory).glob(pattern))
         if not sources:
             raise ValueError(f'No {dataset} input found in {directory}')
         for source in sources:
+            if dataset in ('PRED_CT', 'HBN'):
+                adapter = predct if dataset == 'PRED_CT' else hbn
+                _inside(root, source.with_suffix('.fdt'))
+                _inside(root, adapter.sidecar_paths(source)['events'])
             subject = source.name.split('_')[0].removesuffix('.tar.gz').removesuffix('.mat')
             if dataset == 'MODMA':
                 diagnosis = labels[subject] if labels is not None else modma.diagnosis_from_filename(source)[0]
@@ -108,23 +167,19 @@ def discover(root: Path, index: Path, datasets=None) -> list[Recording]:
             skip = None
             if dataset == 'PRED_CT' and source.name == 'sub-107_task-Rest_run-02_eeg.set':
                 first = source.with_name(source.name.replace('run-02', 'run-01'))
-                if (sha256_file(first.with_suffix('.fdt')) == sha256_file(source.with_suffix('.fdt'))
-                        and predct.sidecar_paths(first)['events'].read_bytes()
+                if (sha256_file(_inside(root, first.with_suffix('.fdt'))) == sha256_file(source.with_suffix('.fdt'))
+                        and _inside(root, predct.sidecar_paths(first)['events']).read_bytes()
                         == predct.sidecar_paths(source)['events'].read_bytes()):
                     skip = 'Duplicate waveform and events of run-01'
-            records.append(Recording(dataset, source, subject, skip=skip))
-    if datasets and not set(datasets).intersection(TDBRAIN_DATASETS):
-        return records
-    with index.open(encoding='utf-8-sig', newline='') as stream:
-        tdbrain_rows = list(csv.DictReader(stream))
+            records.append(Recording(dataset, source, subject, skip=skip, raw_root=root))
     for dataset, folder in TDBRAIN_DATASETS.items():
         if datasets and dataset not in datasets:
             continue
-        directory = root / folder
+        directory = _inside(root, root / folder)
         if not directory.is_dir():
             raise FileNotFoundError(directory)
         for row in tdbrain_rows:
-            source = directory / row['bdf_relative_path']
+            source = _inside(directory, directory / row['bdf_relative_path'])
             state = {'restEC': EC, 'restEO': EO}[row['task']]
             skip = 'Indexed BDF is unavailable' if not source.is_file() else None
             records.append(Recording(dataset, source, row['TDBRAIN_ID'], state, row['formal_status'], skip))
@@ -192,6 +247,9 @@ def prepare(recording: Recording, work: Path, shortest_window: float):
         info = mne.create_info(names, sfreq, 'eeg')
         raw = mne.io.RawArray(modma.convert_input_to_volts(data), info, verbose='ERROR')
     else:
+        if source.suffix.lower() == '.set':
+            # A SET header can redirect MNE to an FDT with an unrelated name.
+            source_paths(source, data_root=recording.raw_root or source.parent)
         raw = load_raw(source)
     end = raw.n_times / raw.info['sfreq']
     if dataset == 'PRED_CT':
@@ -288,8 +346,10 @@ def run_record(recording: Recording, run: Path, outputs: dict[float, Path], layo
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--data-root', type=Path, default=ROOT)
-    parser.add_argument('--tdbrain-index', type=Path, default=INDEX)
+    parser.add_argument('--data-root', type=Path, default=os.getenv('EEG_DATA_ROOT') or None,
+                        help='Directory containing raw_data/ (or set EEG_DATA_ROOT)')
+    parser.add_argument('--tdbrain-index', type=Path, default=os.getenv('EEG_TDBRAIN_INDEX') or None,
+                        help='CSV for TDBRAIN releases only (or set EEG_TDBRAIN_INDEX)')
     parser.add_argument('--layout', choices=('26', 'native'), default='26',
                         help='Use the standard 26 channels or each dataset’s native EEG channels')
     parser.add_argument('--window-seconds', type=float, nargs='+', default=[2.],
@@ -306,8 +366,22 @@ def main() -> int:
     windows = list(dict.fromkeys(args.window_seconds))
     if any(not np.isfinite(seconds) or round(seconds * 250) < 2 for seconds in windows):
         parser.error('--window-seconds must be finite and span at least two samples at 250 Hz')
-    records = [r for r in discover(args.data_root.resolve() / 'raw_data', args.tdbrain_index.resolve(), args.datasets)
-               if r.dataset in args.datasets]
+    if args.data_root is None:
+        parser.error('Provide the directory containing raw_data/ via --data-root or EEG_DATA_ROOT.')
+    data_root = args.data_root.expanduser().resolve()
+    index = None
+    if not set(args.datasets).isdisjoint(TDBRAIN_DATASETS) and args.tdbrain_index is not None:
+        index = args.tdbrain_index.expanduser().resolve()
+    try:
+        raw_root = _inside(data_root, data_root / 'raw_data')
+        if not raw_root.is_dir():
+            parser.error(f'Missing {raw_root}. Check --data-root or EEG_DATA_ROOT.')
+        index_hash = sha256_file(index) if index and index.is_file() else None
+        records = discover(raw_root, index, args.datasets)
+        if index and sha256_file(index) != index_hash:
+            parser.error('TDBRAIN index changed during discovery. Recheck --tdbrain-index and retry.')
+    except (ValueError, OSError, csv.Error) as exc:
+        parser.error(str(exc))
     mappings = source_mappings(args.layout)
     channel_counts = {name: len(settings_for(name, min(windows), args.layout).channels) for name in args.datasets}
     for dataset in args.datasets:
@@ -319,7 +393,7 @@ def main() -> int:
     if args.smoke:
         records = [next(r for r in records if r.dataset == dataset and not r.skip) for dataset in args.datasets]
     date = datetime.now(timezone(timedelta(hours=8))).strftime('%Y%m%d')
-    base = (args.output_base or args.data_root / f'preprocess_{args.layout}_{date}').resolve()
+    base = (args.output_base or data_root / f'preprocess_{args.layout}_{date}').expanduser().resolve()
     base.mkdir(parents=True, exist_ok=True)
     run = Path(mkdtemp(prefix='smoke_' if args.smoke else 'run_', dir=base))
     print(f'Output directory: {run}', flush=True)
@@ -329,8 +403,9 @@ def main() -> int:
         'created_utc': datetime.now(timezone.utc).isoformat(), 'layout': args.layout,
         'training_channels': 26 if args.layout == '26' else channel_counts,
         'jobs': args.jobs,
-        'raw_data_root': str(args.data_root.resolve() / 'raw_data'),
-        'tdbrain_index': str(args.tdbrain_index.resolve()), 'smoke': args.smoke,
+        'raw_data_root': str(raw_root),
+        'tdbrain_index': str(index) if index else None, 'tdbrain_index_sha256': index_hash,
+        'smoke': args.smoke,
         'window_settings': [{'window_seconds': seconds, 'output': str(output),
                              'datasets': {name: asdict(settings_for(name, seconds, args.layout, args.ica_mode)) for name in args.datasets}}
                             for seconds, output in outputs.items()],
@@ -350,6 +425,7 @@ def main() -> int:
 def collect_results(records, outcomes_by_record, channel_counts, run, results):
     for i, (record, outcomes) in enumerate(zip(records, outcomes_by_record, strict=True), 1):
         identity = {**asdict(record), 'source': str(record.source)}
+        identity.pop('raw_root')  # Already stored once in preprocessing_config.json.
         for seconds, outcome in outcomes:
             row = {**identity, 'window_seconds': seconds, 'channels': channel_counts[record.dataset], **outcome}
             results.append(row)

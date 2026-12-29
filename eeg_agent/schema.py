@@ -3,12 +3,13 @@ from typing import Any, Literal
 from pydantic import BaseModel, ConfigDict, Field, model_validator, field_validator, ValidationInfo
 
 class StrictModel(BaseModel):
-    model_config = ConfigDict(extra='forbid')
+    model_config = ConfigDict(extra='forbid',allow_inf_nan=False)
 
 class InspectArgs(StrictModel):
     source: str = Field(description='EEG file path or $input/$latest_npz reference')
     input_sfreq: float | None = Field(default=None, gt=0)
     input_channels: list[str] | None = None
+    mat_unit: Literal['V', 'mV', 'uV'] = 'uV'
 
 class PreprocessArgs(StrictModel):
     source: str
@@ -71,8 +72,7 @@ class ConnectivityArgs(StrictModel):
     bands: dict[str,tuple[float,float]] | None = None
     segment_seconds: float = Field(default=1., gt=0, le=10)
 
-class QcArgs(StrictModel):
-    source: str
+class QcArgs(InspectArgs):
     max_windows: int = Field(default=32,ge=1,le=256)
     max_raw_seconds: float = Field(default=120.,gt=0,le=1200)
     flat_uv: float = Field(default=.25,gt=0,le=20)
@@ -85,8 +85,7 @@ class QualityReportArgs(StrictModel):
 class MetadataArgs(StrictModel):
     source: str = Field(description='Preprocessed EEG NPZ path with standardized output metadata sidecar')
 
-class IntegrityArgs(StrictModel):
-    source: str
+class IntegrityArgs(InspectArgs):
     max_windows: int = Field(default=64,ge=1,le=512)
 
 class BatchArgs(StrictModel):
@@ -96,8 +95,7 @@ class BatchArgs(StrictModel):
     max_files: int = Field(default=1000,ge=1,le=10000)
     continue_on_error: bool = True
 
-class ProposalArgs(StrictModel):
-    source: str
+class ProposalArgs(InspectArgs):
     qc_max_windows: int = Field(default=32,ge=1,le=256)
 
 class VisualizeArgs(StrictModel):

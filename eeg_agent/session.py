@@ -56,7 +56,7 @@ class EEGSession:
         self.current_file=None
         self.history=self.store.history(self.session_id)
         if session_id and saved['current_file']:
-            try: self.set_file(saved['current_file'])
+            try: self.current_file=str(self.tools._resolve(saved['current_file']))
             except (ValueError,FileNotFoundError): pass
         self._model=None
         self._injected_llm=llm
@@ -110,6 +110,15 @@ class EEGSession:
         self.current_file=str(self.tools._resolve(str(path)))
         self.store.update_session(self.session_id,current_file=self.current_file)
         return self.current_file
+
+    def select_output(self, source, target):
+        """Keep the new selection if the user moved on while a task was running."""
+        output = str(self.tools._resolve(target, suffix={'.npz'}))
+        if self.current_file == str(source) and self.store.select_output(self.session_id, source, output):
+            self.current_file = output
+            return True
+        self.current_file = self.store.get(self.session_id)['current_file']
+        return False
 
     def clear(self):
         self.history=[]
@@ -241,7 +250,7 @@ class EEGSession:
         answer=str(state.get('final_answer') or state.get('error') or '')
         latest_npz=state.get('latest_npz')
         if latest_npz and Path(latest_npz).is_file():
-            self.set_file(latest_npz)
+            self.select_output(run['input_file'],latest_npz)
         record={'status':status,'strategy':strategy,'model':run['model'],
                 'session_id':self.session_id,'thread_id':thread_id,
                 'input_file':run['input_file'],'task':run['task'],
@@ -260,26 +269,35 @@ class EEGSession:
             self._remember(run['task'],answer[:6000])
         yield {'type':'run_finished','record':record,'thread_id':thread_id,'status':status}
 
-    def stream_agent(self,message):
+    def stream_agent(self,message,*,input_settings=None):
         if not self.current_file:
             raise ValueError('Please choose an EEG file first: /file /path/to/subject.edf')
         source=self.tools._resolve(self.current_file)
+        settings={}
+        if input_settings:
+            from .schema import InspectArgs
+            if not isinstance(input_settings,dict) or "source" in input_settings:
+                raise ValueError('Use input settings only for sampling rate, channel names and unit')
+            settings=InspectArgs(source=str(source),**input_settings).model_dump(
+                exclude={'source'},exclude_none=True,exclude_unset=True)
         brief='\n'.join(f'Previous user: {u[:400]}\nPrevious assistant: {a[:650]}'
                         for u,a in self.history[-3:])
         task=message if not brief else f'Conversation context (background only):\n{brief}\n\nCurrent EEG analysis request:\n{message}'
         thread_id=uuid.uuid4().hex
-        initial={'task':task,'input_path':str(source),'strategy':self.strategy,
+        initial={'task':task,'input_path':str(source),'input_settings':settings,'strategy':self.strategy,
                  'cursor':0,'iterations':0,'replans':0,'tool_cursor':0,'steps':[],
                  'trace':[],'evidence':{},'latest_npz':None,'error':None,'status':'running'}
-        self.store.create_run(session_id=self.session_id,thread_id=thread_id,
-                              task=message,input_file=str(source),strategy=self.strategy,
-                              model=self.model_name)
-        run=self.get_run(thread_id)
-        yield {'type':'run_started','thread_id':thread_id,'session_id':self.session_id,
-               'strategy':self.strategy}
-        yield from self._stream_graph(run=run,initial=initial)
+        with self.store.run_lock(thread_id):
+            self.store.create_run(session_id=self.session_id,thread_id=thread_id,
+                                  task=message,input_file=str(source),strategy=self.strategy,
+                                  model=self.model_name)
+            run=self.get_run(thread_id)
+            yield {'type':'run_started','thread_id':thread_id,'session_id':self.session_id,
+                   'strategy':self.strategy}
+            yield from self._stream_graph(run=run,initial=initial)
 
-    def resume_run(self,thread_id,*,approved:bool | None=None,parameters:dict | None=None):
+    def resume_run(self,thread_id,*,approved:bool | None=None,parameters:dict | None=None,
+                   expected_updated_at:str | None=None, input_proof:str | list[dict] | None=None):
         """Resume a paused graph; 'approved' is REQUIRED for HITL requests.
 
         For a crashed/interrupted non-HITL graph, set approved=None; the last
@@ -288,7 +306,16 @@ class EEGSession:
         """
         if not self.checkpoint:
             raise ValueError('Resume requires checkpoint=True')
+        self.get_run(thread_id)
+        with self.store.run_lock(thread_id):
+            yield from self._resume_locked(thread_id,approved,parameters,expected_updated_at,input_proof)
+
+    def _resume_locked(self,thread_id,approved,parameters,expected_updated_at,input_proof):
         run=self.get_run(thread_id)
+        if input_proof is not None and approved is not True:
+            raise ValueError("Input proof requires an approved preprocessing operation.")
+        if expected_updated_at is not None and run["updated_at"]!=expected_updated_at:
+            raise ValueError("Task has changed. Refresh before resuming.")
         if run['status']=='awaiting_approval':
             if parameters is not None:
                 if approved is not None or not isinstance(parameters,dict) or not parameters:
@@ -297,8 +324,11 @@ class EEGSession:
                 if len(pending)!=1 or not isinstance(pending[0],dict):
                     raise ValueError('Expected exactly one pending operation for parameter editing')
                 operation=pending[0]
+                if operation.get('edit_round', 0) >= 2:
+                    raise ValueError('Too many approval edits. Approve, reject, or start a new task.')
                 current=dict(operation.get('arguments') or {})
-                if parameters.get('source',current.get('source'))!=current.get('source'):
+                if any(key in parameters and parameters[key]!=current.get(key)
+                       for key in ('source','source_dir')):
                     raise ValueError('Cannot change input source through approval edits')
                 current.update(parameters)
                 spec=self.tools.registry.get(operation.get('tool'))
@@ -318,6 +348,12 @@ class EEGSession:
                 resume={'arguments':parameters}
             elif isinstance(approved,bool):
                 resume={'approved':approved}
+                if input_proof is not None:
+                    pending=run.get('pending') or []
+                    kind=pending[0].get('tool') if len(pending)==1 else None
+                    if kind not in ('preprocess_eeg','batch_preprocess'):
+                        raise ValueError("Expected one pending preprocessing operation.")
+                    resume['input_proof']=input_proof
             else:
                 raise ValueError('Approval decision required (True or False), or provide parameter edits')
         elif run['status'] in ('running','interrupted','failed'):
@@ -336,7 +372,7 @@ class EEGSession:
                 raise ValueError('No unfinished LangGraph checkpoint is available for this task')
         finally:
             if conn is not None:conn.close()
-        self.store.update_run(thread_id,status='running')
+        self.store.claim_run(run)
         yield {'type':'run_resumed','thread_id':thread_id,'session_id':self.session_id}
         yield from self._stream_graph(run=run,resume=resume)
 

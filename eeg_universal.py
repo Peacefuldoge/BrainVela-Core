@@ -159,7 +159,7 @@ def _select_evenly(raw: mne.io.BaseRaw, count: int) -> list[str]:
     return [name for i, name in enumerate(names) if i in keep]
 
 
-PREPROCESS_VERSION = '2.0.0'
+PREPROCESS_VERSION = '2.0.2'
 
 
 def harmonize_raw(raw: mne.io.BaseRaw, cfg: Settings, *, montage: str | None = None,
@@ -438,6 +438,7 @@ def pearson_fc(windows: np.ndarray) -> np.ndarray:
 def clean_raw(raw: mne.io.BaseRaw, cfg: Settings, *, montage: str | None = None,
               source_map: dict[str, str] | None = None):
     """Clean a copy of the recording before applying window-specific settings."""
+    channels_assumed = bool(getattr(raw, '_eeg_channels_assumed', False))
     raw, channels_info = harmonize_raw(raw, cfg, montage=montage, source_map=source_map,
                                        defer_missing=True)
     invalid = ~np.isfinite(raw._data)
@@ -478,6 +479,7 @@ def clean_raw(raw: mne.io.BaseRaw, cfg: Settings, *, montage: str | None = None,
                 + [r['channel'] for r in channels_info['virtual_interpolated_channels']])
     raw, ica_meta = remove_ocular(raw, cfg, excluded)
     return raw, {'input_sfreq': input_sfreq, 'channel_info': channels_info,
+                 'channels_assumed': channels_assumed,
                  'bad_channel_info': bad, 'ica': ica_meta, 'notch_applied_hz': notch,
                  'reference': 'CAR' if n_eeg >= 2 else 'unchanged (single channel)'}
 
@@ -506,11 +508,13 @@ def window_cleaned_raw(raw: mne.io.BaseRaw, cfg: Settings, cleaning: dict, *, ev
            'window_start_sec': starts, 'window_end_sec': ends,
            'window_times_sec': np.stack([starts, ends], axis=1),
            'channel_names': np.asarray(channels_info['channel_names']),
+           'channels_assumed': np.asarray(cleaning.get('channels_assumed',False)),
            'sfreq': np.asarray(cfg.target_sfreq, dtype=np.float32),
            'data_unit': np.asarray('uV'),
            'channel_positions_xyz': np.asarray([raw.info['chs'][raw.ch_names.index(n)]['loc'][:3]
                for n in channels_info['channel_names']], dtype=np.float64)}
     meta = {'input_sfreq': cleaning['input_sfreq'], 'output_sfreq': cfg.target_sfreq,
+            'channels_assumed': cleaning.get('channels_assumed',False),
             'requested_window_sec': cfg.window_seconds,
             'effective_window_sec': data.shape[2] / cfg.target_sfreq,
             'effective_stride_sec': round((cfg.stride_seconds or cfg.window_seconds) * cfg.target_sfreq) / cfg.target_sfreq,
@@ -540,13 +544,22 @@ def load_raw(path: Path, *, input_sfreq: float | None = None,
                '.vhdr': mne.io.read_raw_brainvision, '.cnt': mne.io.read_raw_cnt}
     if suffix in readers:
         return readers[suffix](path, preload=True, verbose='ERROR')
+    assumed = False
     if suffix == '.npy':
         data = np.load(path, allow_pickle=False)
         sfreq = input_sfreq
         names = input_channels
     elif suffix == '.npz':
+        from eeg_agent.numeric import generated_channel_names
         with np.load(path, allow_pickle=False) as z:
+            assumed = input_channels is None and generated_channel_names(z)
             data = z['data']
+            # NPZ with an explicit amplitude unit must agree with inspection
+            # and QC. mat_unit is only a fallback for unlabelled arrays.
+            if 'data_unit' in z:
+                mat_unit = str(z['data_unit'].item()).strip().replace('μ', 'u').replace('µ', 'u')
+                if mat_unit.lower() not in ('v', 'mv', 'uv'):
+                    raise ValueError(f'Unsupported EEG data unit: {mat_unit!r}')
             sfreq = input_sfreq if input_sfreq is not None else float(z['sfreq']) if 'sfreq' in z else None
             names = input_channels if input_channels is not None else list(z['channel_names'].astype(str)) if 'channel_names' in z else None
     elif suffix == '.mat':
@@ -563,6 +576,7 @@ def load_raw(path: Path, *, input_sfreq: float | None = None,
                     names = None
                 else:
                     flat = np.asarray(locs).reshape(-1)
+                    assumed = any(not hasattr(item,'labels') for item in flat)
                     names = [str(getattr(item, 'labels', f'EEG{i+1}')) for i, item in enumerate(flat)]
         elif 'data' in mat:
             data = np.asarray(mat['data'])
@@ -578,6 +592,7 @@ def load_raw(path: Path, *, input_sfreq: float | None = None,
         data = data.T
     if names is None:
         # For unlabeled NPY, assume channels-first. Provide --input-channels to disambiguate.
+        assumed = True
         names = [f'EEG{i+1}' for i in range(data.shape[0])]
     if len(names) != data.shape[0]:
         raise ValueError(f'Channel names length {len(names)} does not match data {data.shape}')
@@ -585,7 +600,9 @@ def load_raw(path: Path, *, input_sfreq: float | None = None,
         raise ValueError('Numeric input requires valid --input-sfreq or sfreq in file')
     factor = {'v': 1.0, 'mv': 1e-3, 'uv': 1e-6}[mat_unit.lower()]
     info = mne.create_info(list(names), sfreq, ['eeg'] * len(names))
-    return mne.io.RawArray(data.astype(np.float64) * factor, info, verbose='ERROR')
+    raw = mne.io.RawArray(data.astype(np.float64) * factor, info, verbose='ERROR')
+    raw._eeg_channels_assumed = assumed
+    return raw
 
 
 def main(argv=None):

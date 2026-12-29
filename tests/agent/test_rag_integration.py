@@ -217,6 +217,8 @@ def test_rag_client_endpoints_auth_and_errors():
         assert 'verify applicability' in res['note']
         assert [c['id'] for c in res['citations']] == ['S1', 'S2']
         assert res['citations'][0]['score'] == 0.94
+        assert res['citations'][0]['document_id'] == 'doc-1'
+        assert res['citations'][0]['chunk_id'] == 'c1'
         assert res['citations'][0]['title'] == 'Frontal Alpha Asymmetry Guidelines'
         assert res['citations'][0]['doi'] == '10.1000/faa.2021'
         assert res['citations'][1]['score'] == 0.79

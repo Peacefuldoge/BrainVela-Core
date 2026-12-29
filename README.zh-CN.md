@@ -13,6 +13,8 @@ EEG-Agent Core 是一个可独立使用的脑电科研处理库，提供原始 E
 | 文档 | 内容 |
 | --- | --- |
 | 本文 | 安装、架构、预处理、工具 API、RAG 与 Agent 接入 |
+| [工作台数值预览与记录比较](docs/preview.zh-CN.md) | 按窗读取信号、核对单位与电极来源、比较频带功率、PSD 散度和 Pearson 连接 |
+| [目录批处理与数据集配置](docs/batch-and-datasets.zh-CN.md) | 预检并确认输入、重试和查阅历史批次、配置数据根目录与 TDBRAIN 索引 |
 | [中文可视化指南](docs/visualization.zh-CN.md) | `eeg_visualization.py`、17 种图、参数、报告与结果解读 |
 | [手工特征说明](docs/README_FEATURES.md) | 特征定义、单位和频段设置，英文 |
 | [运行时接口](docs/README_RUNTIME.md) | 流式事件、审批和恢复，英文 |

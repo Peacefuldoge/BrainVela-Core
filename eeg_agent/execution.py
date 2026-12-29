@@ -36,15 +36,43 @@ def bind_value(obj:Any, state:dict) -> Any:
         return {k:bind_value(v,state) for k,v in obj.items()}
     return obj
 
-def execute_step(step:Step, state:dict, tools:EEGTools) -> dict:
+def bound_arguments(tools, name, arguments, state):
+    """Carry user-supplied input metadata only to tools reading that original input."""
+    args = bind_value(arguments,state)
+    if name == "batch_preprocess" and args.get("source_dir"):
+        args["source_dir"] = str((tools.data_root / args["source_dir"]).resolve())
+    settings = state.get("input_settings")
+    if settings and args.get("source")==state.get("input_path") and name in tools.registry:
+        for key,value in settings.items():
+            if key in tools.registry[name].args.model_fields:
+                args.setdefault(key,value)
+    return args
+
+
+def tool_arguments(tools: EEGTools, name: str, values: dict) -> dict:
+    """Use the same defaults in tool calls and persisted traces, including batch settings."""
+    if not isinstance(tools, EEGTools) or name not in tools.registry:
+        return values
+    parsed = tools.registry[name].args.model_validate(values).model_dump(mode="json")
+    if name == "batch_preprocess":
+        from .schema import PreprocessArgs
+        if "source" in parsed["preprocessing"]:
+            raise ValueError("Batch preprocessing cannot override source.")
+        nested = PreprocessArgs(source=parsed["source_dir"], **parsed["preprocessing"])
+        parsed["preprocessing"] = nested.model_dump(mode="json", exclude={"source"})
+    return parsed
+
+
+def execute_step(step:Step, state:dict, tools:EEGTools, *, input_proof=None) -> dict:
     evidence=dict(state.get('evidence',{}))
     trace=list(state.get('trace',[]))
     for dep in step.depends_on:
         if dep not in evidence:
             raise ValueError(f'{step.id} dependency {dep} not complete')
-    args=bind_value(step.args,state)
+    args=bound_arguments(tools,step.tool,step.args,state)
     try:
-        outcome=tools.invoke(step.tool,args)
+        args=tool_arguments(tools,step.tool,args)
+        outcome=tools.invoke(step.tool,args,**({"input_proof":input_proof} if input_proof is not None else {}))
         evidence[step.id]=outcome
         if 'output_npz' in outcome:
             latest=outcome['output_npz']

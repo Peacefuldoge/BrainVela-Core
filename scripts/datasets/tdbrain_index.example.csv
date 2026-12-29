@@ -1,0 +1,3 @@
+TDBRAIN_ID,sessID,formal_status,task,bdf_relative_path
+sub-demo01,1,HEALTHY,restEC,sub-demo01/ses-1/eeg/sub-demo01_ses-1_task-restEC_eeg.bdf
+sub-demo02,1,MDD,restEO,sub-demo02/ses-1/eeg/sub-demo02_ses-1_task-restEO_eeg.bdf
