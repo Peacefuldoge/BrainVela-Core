@@ -1,5 +1,6 @@
 from __future__ import annotations
 from typing import Any, Literal
+import re
 from pydantic import BaseModel, ConfigDict, Field, model_validator, field_validator, ValidationInfo
 
 class StrictModel(BaseModel):
@@ -9,6 +10,7 @@ class InspectArgs(StrictModel):
     source: str = Field(description='EEG file path or $input/$latest_npz reference')
     input_sfreq: float | None = Field(default=None, gt=0)
     input_channels: list[str] | None = None
+    input_unit: Literal['V', 'mV', 'uV'] | None = None
     mat_unit: Literal['V', 'mV', 'uV'] = 'uV'
 
 
@@ -101,6 +103,7 @@ class TransformArgs(InspectArgs):
                 or self.input_sfreq is not None
                 or self.start_sec is not None
                 or self.duration_sec is not None
+                or self.input_unit is not None
                 or self.mat_unit is not None
             ):
                 raise ValueError(
@@ -136,6 +139,7 @@ class PreprocessArgs(StrictModel):
     target_channels: list[str] | None = None
     input_sfreq: float | None = Field(default=None, gt=0)
     input_channels: list[str] | None = None
+    input_unit: Literal['V', 'mV', 'uV'] | None = None
     bandpass_low: float = Field(default=0.5, ge=0)
     bandpass_high: float = Field(default=45.0, gt=0)
     notch_freqs: list[float] = Field(default_factory=lambda: [50.,60.])
@@ -239,8 +243,16 @@ BUILTIN_TOOL_NAMES = frozenset({'inspect_eeg','preprocess_eeg','analyze_spectrum
     'propose_preprocessing','validate_eeg','batch_preprocess',
     'compare_eeg_quality','inspect_output_metadata'})
 
+class LiteratureArgs(RagRetrieveArgs):
+    query: str = Field(min_length=3, max_length=4000)
+    top_k: int = Field(default=5, ge=1, le=10)
+    rerank: bool = True
+    year_from: int | None = Field(default=None, ge=1800, le=2200)
+    year_to: int | None = Field(default=None, ge=1800, le=2200)
+
+
 class Step(StrictModel):
-    id: str = Field(pattern=r'^E[1-9][0-9]*$')
+    id: str = Field(pattern=r'^(?:E[1-9][0-9]*|P(?:[2-9]|[1-9][0-9]+):E[1-9][0-9]*)$')
     tool: str = Field(min_length=1,max_length=64,pattern=r'^[a-z][a-z0-9_]*$')
     args: dict[str,Any]
     depends_on: list[str] = Field(default_factory=list)
@@ -261,11 +273,66 @@ class Plan(StrictModel):
         names = [s.id for s in self.steps]
         if len(set(names)) != len(names):
             raise ValueError('Step IDs must be unique')
-        seen = set()
+        ids=set(names)
+        by_id={s.id:set(s.depends_on) for s in self.steps}
         for s in self.steps:
-            if s.id in s.depends_on or any(dep not in seen for dep in s.depends_on):
-                raise ValueError(f'{s.id} depends on nonexistent or future step')
+            if s.id in s.depends_on or any(dep not in ids for dep in s.depends_on):
+                raise ValueError(f'{s.id} has a self-reference or unknown dependency')
             if len(s.depends_on)!=len(set(s.depends_on)):
                 raise ValueError('Duplicate dependencies')
-            seen.add(s.id)
+        visited=set(); visiting=set()
+        def visit(sid):
+            if sid in visiting:raise ValueError(f'Cyclic dependency detected at {sid}')
+            if sid in visited:return
+            visiting.add(sid)
+            for dep in by_id[sid]:visit(dep)
+            visiting.remove(sid);visited.add(sid)
+        for sid in names:visit(sid)
+
+        # A planned DAG cannot rely on the execution-order-dependent
+        # $latest_npz mutable pointer. Bind it to precisely one preceding
+        # producer, and validate every local $E*.field data-flow dependency.
+        def refs(obj):
+            if isinstance(obj,str) and obj.startswith('$'):
+                yield obj
+            elif isinstance(obj,dict):
+                for value in obj.values():yield from refs(value)
+            elif isinstance(obj,list):
+                for value in obj:yield from refs(value)
+
+        def replace_latest(obj, producer):
+            if obj=='$latest_npz':return f'${producer}.output_npz'
+            if isinstance(obj,dict):
+                return {key:replace_latest(value,producer) for key,value in obj.items()}
+            if isinstance(obj,list):return [replace_latest(value,producer) for value in obj]
+            return obj
+
+        def ancestors(sid):
+            result=set()
+            def walk(node):
+                for dep in by_id[node]:
+                    if dep not in result:
+                        result.add(dep);walk(dep)
+            walk(sid)
+            return result
+
+        for step in self.steps:
+            upstream=ancestors(step.id)
+            if '$latest_npz' in set(refs(step.args)):
+                producers=[other.id for other in self.steps
+                           if other.id in upstream and other.tool=='preprocess_eeg']
+                if len(producers)!=1:
+                    raise ValueError(
+                        f'{step.id}: $latest_npz needs exactly one dependency-reachable '
+                        'preprocess_eeg producer (found '+str(len(producers))+'); '
+                        'use an explicit $E#.output_npz reference and depends_on')
+                step.args=replace_latest(step.args,producers[0])
+            for ref in refs(step.args):
+                # P2:E1 and P1:E1 are cross-plan qualified references, not
+                # current-plan dependencies; activation checks their evidence.
+                match=re.fullmatch(r'\$((?:P(?:[2-9]|[1-9][0-9]+):)?E[1-9][0-9]*)\.[a-z][a-zA-Z0-9_]*',ref)
+                if match and match.group(1) in ids and match.group(1) not in upstream:
+                    raise ValueError(
+                        f'{step.id}: reference {ref} requires depends_on '
+                        f'path to {match.group(1)}')
         return self

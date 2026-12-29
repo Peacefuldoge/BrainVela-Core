@@ -7,6 +7,7 @@ import json
 from datetime import UTC, datetime
 from pathlib import Path
 from uuid import uuid4
+from zipfile import BadZipFile
 
 from .reproducibility import (
     fingerprint_paths,
@@ -17,6 +18,7 @@ from .reproducibility import (
 )
 from .schema import BatchArgs, PreprocessArgs
 from .science import review_preprocessing
+from .qc_policy import evaluate_tool
 
 _ARTIFACTS = (
     "output_npz",
@@ -191,6 +193,8 @@ def preview_batch(
             AttributeError,
         ) as exc:
             skipped.append({"source": str(path), "reason": str(exc) or type(exc).__name__})
+            if isinstance(exc.__cause__, (BadZipFile, EOFError)):
+                skipped[-1]["qc_unavailable"] = True
             continue
         if len(files) >= args.max_files:
             raise ValueError(
@@ -251,6 +255,12 @@ def _initial_entries(tools, plan, manifest, retry_failed):
         }
         for row in plan["files"]
     }
+    for row in plan["skipped"]:
+        if row.get("qc_unavailable"):
+            entries[row["source"]] = {
+                "status": "requires_review", "qc": {"status": "unavailable"},
+                "error": row["reason"], "source_sha256": None, "bundle_sha256": None,
+            }
     if not retry_failed:
         return entries
     if not manifest.is_file():
@@ -271,7 +281,7 @@ def _initial_entries(tools, plan, manifest, retry_failed):
         entry = saved[source]
         if (
             not isinstance(entry, dict)
-            or entry.get("status") not in ("completed", "failed", "pending")
+            or entry.get("status") not in ("completed", "failed", "pending", "requires_review")
             or entry.get("source_sha256") != expected["source_sha256"]
             or entry.get("bundle_sha256") != expected["bundle_sha256"]
         ):
@@ -298,10 +308,26 @@ def _run_file(tools, row, plan):
 
     # A later recording may change while an earlier one is being processed.
     approved = verify()
+    inputs = {k: params[k] for k in ("input_sfreq", "input_channels", "mat_unit", "input_unit") if params.get(k) is not None}
+    try:
+        qc = tools.invoke("assess_eeg_quality", {"source": str(source), **inputs, "max_windows": 16, "max_raw_seconds": 20})
+    except OSError:
+        raise  # operational failure follows the retry/early-stop policy
+    except Exception as exc:
+        qc = {"status": "unavailable", "error": str(exc)}
+    decision = evaluate_tool("preprocess_eeg", params, qc)
+    summary = {k: qc[k] for k in ("status", "flagged_channels", "error") if k in qc}
+    summary["issues"] = sorted({issue for ch in qc.get("channels", []) for issue in ch.get("issues", [])})
+    if qc.get("missing_fraction", 0):
+        summary["issues"].append("non_finite")
+    verify()
+    if decision.action != "allow":
+        return {"status": "requires_review" if decision.action == "review" else "failed",
+                "qc": summary, "error": decision.reason}
     result = tools.invoke("preprocess_eeg", {"source": str(source), **params}, input_proof=approved)
     verify()
     return {
-        "status": "completed",
+        "status": "completed", "qc": summary,
         **{key: result.get(key) for key in _ARTIFACTS},
         "output_sha256": (result.get("artifact_sha256") or {}).get("output_npz"),
         "artifacts_sha256": _artifact_fingerprint(tools, result),
@@ -316,8 +342,13 @@ def _execute(tools, plan, manifest, batch_meta, retry_failed, progress):
     entries = _initial_entries(tools, plan, manifest, retry_failed)
     counts = {
         status: sum(entry["status"] == status for entry in entries.values())
-        for status in ("completed", "failed", "pending")
+        for status in ("completed", "failed", "pending", "requires_review")
     }
+    if not counts["requires_review"]:
+        del counts["requires_review"]  # preserve the v0.4.2 manifest when no file is flagged
+    # Unreadable archives appear once, as review entries rather than duplicate skips.
+    plan = {**plan, "skipped": [row for row in plan["skipped"] if not row.get("qc_unavailable")],
+            "n_files_discovered": len(entries)}
     state = {**plan, "schema_version": 2, "files": entries, "status": "running", "counts": counts}
     json_write_atomic(manifest, state)
     for index, row in enumerate(plan["files"], 1):
@@ -333,14 +364,14 @@ def _execute(tools, plan, manifest, batch_meta, retry_failed, progress):
         except Exception as exc:  # noqa: BLE001 - record each tool failure before applying batch policy
             entry.update(status="failed", error=f"{type(exc).__name__}: {exc}")
         counts["pending"] -= 1
-        counts[entry["status"]] += 1
+        counts[entry["status"]] = counts.get(entry["status"], 0) + 1
         json_write_atomic(manifest, state)
         if progress:
             progress({**event, **counts, "phase": entry["status"], "error": entry.get("error")})
-        if entry["status"] == "failed" and not plan["continue_on_error"]:
+        if entry["status"] in ("failed", "requires_review") and not plan["continue_on_error"]:
             break
 
-    state["status"] = "partial_failure" if counts["failed"] or counts["pending"] else "completed"
+    state["status"] = "partial_failure" if counts.get("requires_review") or counts["failed"] or counts["pending"] else "completed"
     summary = {
         key: state[key]
         for key in (
@@ -369,6 +400,7 @@ def _execute(tools, plan, manifest, batch_meta, retry_failed, progress):
                 "output_metadata_json": entry.get("output_metadata_json"),
                 "quality_comparison_json": entry.get("quality_comparison_json"),
                 "error": entry.get("error"),
+                "qc": entry.get("qc"),
             }
             for source, entry in entries.items()
         ],
@@ -385,6 +417,7 @@ def _execute(tools, plan, manifest, batch_meta, retry_failed, progress):
     return {
         **summary,
         **counts,
+        "requires_review": counts.get("requires_review", 0),
         "batch_metadata_json": str(batch_meta),
         "n_skipped": len(plan["skipped"]),
         "archived_manifest_json": str(saved),
@@ -417,7 +450,7 @@ def preprocess_dataset(
     )
     if snapshot is not None and snapshot != plan["snapshot"]:
         raise ValueError(_STALE)
-    if not plan["files"]:
+    if not plan["files"] and not any(row.get("qc_unavailable") for row in plan["skipped"]):
         raise ValueError("No eligible continuous recordings. Review skipped files and input_sfreq.")
     manifest = Path(plan["manifest_json"])
     metadata = _output_path(tools, manifest.with_name(manifest.stem + "_metadata.json"))

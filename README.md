@@ -1,6 +1,6 @@
 [中文项目说明](README.zh-CN.md) · [中文可视化指南](docs/visualization.zh-CN.md)
 
-# EEG-Agent Core (v0.4.2)
+# EEG-Agent Core (v0.4.3 integration)
 
 UI-agnostic EEG scientific processing tools with **optional** LangGraph execution strategies (`plan-execute`, `react`, `rewoo`), persistent sessions/checkpoints, HITL approval, paired QC reports, standardized metadata sidecars, and optional **`EEG-Agent-RAG`** literature/guideline retrieval.
 

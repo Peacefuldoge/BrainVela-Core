@@ -4,13 +4,13 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "eeg-agent-core"
-version = "0.4.2"
+version = "0.4.3"
 description = "Reusable EEG scientific tools and optional LangGraph ReAct, Plan-Execute, ReWOO adapters; no UI or vLLM dependency"
 readme = "README.md"
 license = "MIT"
 requires-python = ">=3.11"
 dependencies = [
-    "numpy>=1.24", "scipy>=1.11", "pandas>=2.0", "openpyxl>=3.1.5", "mne>=1.13",
+    "httpx>=0.27", "numpy>=1.24", "scipy>=1.11", "pandas>=2.0", "openpyxl>=3.1.5", "mne>=1.13",
     "scikit-learn>=1.3", "pydantic>=2.9,<3",
     "PyWavelets>=1.9.0,<2", "EMD-signal>=1.10.16,<2"
 ]
@@ -33,7 +33,7 @@ agent = [
 dev = ["pytest>=8", "matplotlib>=3.8", "nbformat>=5"]
 
 [tool.setuptools]
-py-modules = ["eeg_universal", "eeg_visualization", "channel_layout"]
+py-modules = ["rag_bridge", "eeg_universal", "eeg_visualization", "channel_layout"]
 
 [tool.setuptools.package-data]
 "eeg_agent" = ["resources/*.json"]

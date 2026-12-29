@@ -37,6 +37,8 @@ def _record(tools, path, args):
 
     suffix = path.suffix.lower()
     settings = {k: getattr(args, k) for k in ("input_sfreq", "input_channels", "mat_unit")}
+    if args.input_unit:
+        settings["mat_unit"] = args.input_unit
     if suffix in _NUMERIC:
         try:
             info = preview.inspect_numeric(tools, path, **settings)
@@ -44,6 +46,11 @@ def _record(tools, path, args):
             if suffix != ".mat":
                 raise
         else:
+            if args.input_unit:
+                if info["unit_assumed"]:
+                    info["source_unit"] = args.input_unit
+                elif UNIT_TO_UV[info["source_unit"].lower()] != UNIT_TO_UV[args.input_unit.lower()]:
+                    raise ValueError("Explicit input_unit conflicts with NPZ data_unit")
             info["warnings"] = []
             if info["unit_assumed"]:
                 info["warnings"].append(f"文件未声明电压单位，采用 {info['source_unit']}。请核对。")
@@ -57,7 +64,7 @@ def _record(tools, path, args):
     if suffix in {".set", ".mat"} and path.stat().st_size > limit:
         raise ValueError("内嵌信号超过读取上限，请先拆分或外置采样数据")
     with load_raw(path, preload=False, **settings) as raw:
-        unit = args.mat_unit if suffix == ".mat" else None
+        unit = settings["mat_unit"] if suffix == ".mat" else None
         yield preview._raw_info(path, raw, limit, mat_unit=unit), raw
 
 
@@ -78,7 +85,7 @@ def transform_info(tools, source, **settings):
         }
     path = tools._resolve(source, suffix=SUPPORTED_RAW)
     with _record(tools, path, args) as (info, _):
-        result = {key: info[key] for key in ("channels", "sfreq", "n_samples", "kind", "warnings")}
+        result = {key: info[key] for key in ("channels", "sfreq", "n_samples", "kind", "warnings", "source_unit")}
         result["n_windows"] = info["shape"][0] if info["kind"] == "windowed" else 1
         return result
 

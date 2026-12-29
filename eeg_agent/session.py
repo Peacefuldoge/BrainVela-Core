@@ -228,7 +228,9 @@ class EEGSession:
                         if text and not getattr(chunk,'tool_call_chunks',None):
                             yield {'type':'token','text':text,'node':node,'scope':'agent','thread_id':thread_id}
                 elif mode=='custom' and isinstance(payload,dict):
-                    yield {'type':'tool_progress','data':payload,'thread_id':thread_id}
+                    yield {'type':'tool_progress','data':payload,'thread_id':thread_id,
+                           **{k:payload[k] for k in ('tool','phase','step_id','attempt_id','duration_ms','error')
+                              if k in payload}}
             if saver is not None:
                 snapshot=graph.get_state(config)
                 state.update(dict(getattr(snapshot,'values',{}) or {}))
@@ -256,6 +258,12 @@ class EEGSession:
                 'input_file':run['input_file'],'task':run['task'],
                 'answer':answer,'error':state.get('error'),
                 'trace':state.get('trace',[]),'evidence':state.get('evidence',{}),
+                 'plan_version':state.get('plan_version',0),
+                 'active_plan_id':state.get('active_plan_id'),
+                 'plan_history':state.get('plan_history',[]),
+                 'step_status':state.get('step_status',{}),
+                 'tool_failures':state.get('tool_failures',0),
+                 'qc_summary':state.get('qc_summary',{}),
                 'latest_npz':latest_npz,'pending':pending}
         manifest=self.output_root/f'agent_run_{thread_id}.json'
         manifest.write_text(json.dumps(record,ensure_ascii=False,indent=2,default=str),encoding='utf-8')
@@ -269,7 +277,8 @@ class EEGSession:
             self._remember(run['task'],answer[:6000])
         yield {'type':'run_finished','record':record,'thread_id':thread_id,'status':status}
 
-    def stream_agent(self,message,*,input_settings=None):
+    def stream_agent(self,message,*,input_settings=None,task_mode='analysis',required_tools=(),required_artifacts=()):
+        if task_mode not in ('analysis','chat'):raise ValueError('Invalid task_mode')
         if not self.current_file:
             raise ValueError('Please choose an EEG file first: /file /path/to/subject.edf')
         source=self.tools._resolve(self.current_file)
@@ -286,7 +295,9 @@ class EEGSession:
         thread_id=uuid.uuid4().hex
         initial={'task':task,'input_path':str(source),'input_settings':settings,'strategy':self.strategy,
                  'cursor':0,'iterations':0,'replans':0,'tool_cursor':0,'steps':[],
-                 'trace':[],'evidence':{},'latest_npz':None,'error':None,'status':'running'}
+                 'trace':[],'evidence':{},'latest_npz':None,'error':None,'status':'running',
+                 'step_status':{},'tool_failures':0,'plan_version':0,'active_plan_id':None,'plan_history':[],
+                 'task_mode':task_mode,'required_tools':list(required_tools),'required_artifacts':list(required_artifacts)}
         with self.store.run_lock(thread_id):
             self.store.create_run(session_id=self.session_id,thread_id=thread_id,
                                   task=message,input_file=str(source),strategy=self.strategy,
@@ -376,9 +387,9 @@ class EEGSession:
         yield {'type':'run_resumed','thread_id':thread_id,'session_id':self.session_id}
         yield from self._stream_graph(run=run,resume=resume)
 
-    def run_agent(self,message,on_node:Callable[[str,dict],Any] | None=None,on_event=None):
+    def run_agent(self,message,on_node:Callable[[str,dict],Any] | None=None,on_event=None,**options):
         result=None
-        for event in self.stream_agent(message):
+        for event in self.stream_agent(message,**options):
             if on_event:on_event(event)
             if event['type']=='node_completed' and on_node:
                 on_node(event['node'],{'status':event.get('status')})

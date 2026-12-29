@@ -194,7 +194,7 @@ class EEGTools:
                             'duration_seconds':round(shape[0]*shape[2]/sfreq,2)}
         from eeg_universal import load_raw
         raw = load_raw(path, input_sfreq=args.input_sfreq, input_channels=args.input_channels,
-                       mat_unit=args.mat_unit, preload=False)
+                       mat_unit=args.input_unit, fallback_unit=args.mat_unit, preload=False)
         try:
             return {'source':str(path),'kind':'continuous','channels':list(raw.ch_names),
                     'shape':[len(raw.ch_names),int(raw.n_times)],
@@ -250,7 +250,7 @@ class EEGTools:
                        use_ica=args.use_ica, ica_mode=args.ica_mode,
                        online_reference=tuple(args.online_reference or ()), min_keep_fraction=args.min_keep_fraction)
         raw = load_raw(src,input_sfreq=args.input_sfreq,input_channels=args.input_channels,
-                       mat_unit=args.mat_unit,preload=False)
+                       mat_unit=args.input_unit, fallback_unit=args.mat_unit, preload=False)
         try:
             if args.eog_channels:
                 raw.set_channel_types({ch: 'eog' for ch in args.eog_channels}, verbose='ERROR')
@@ -373,7 +373,9 @@ class EEGTools:
                     raise ValueError('QC NPZ must contain EEG data [channels,samples] or [windows,channels,samples].')
                 sfreq=float(np.asarray(z['sfreq']).item()) if 'sfreq' in z else None
                 unit=str(np.asarray(z['data_unit']).item()).strip() if 'data_unit' in z else (
-                    args.mat_unit if data.ndim == 2 else 'uV')
+                    args.input_unit or (args.mat_unit if data.ndim == 2 else 'uV'))
+                if args.input_unit and args.input_unit.lower()!=unit.lower().replace('µ','u').replace('μ','u'):
+                    raise ValueError('Explicit input_unit conflicts with NPZ data_unit')
                 names,assumed,transpose,count=_npz_channels(z,data.shape,args.input_channels)
                 if data.ndim==2:
                     sfreq=args.input_sfreq or sfreq
@@ -388,7 +390,7 @@ class EEGTools:
         else:
             from eeg_universal import load_raw
             raw=load_raw(src, input_sfreq=args.input_sfreq, input_channels=args.input_channels,
-                         mat_unit=args.mat_unit, preload=False)
+                         mat_unit=args.input_unit, fallback_unit=args.mat_unit, preload=False)
             try:
                 sfreq=float(raw.info['sfreq'])
                 names=[n for n,t in zip(raw.ch_names,raw.get_channel_types()) if t=='eeg']

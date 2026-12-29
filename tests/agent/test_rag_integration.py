@@ -263,6 +263,14 @@ def test_register_rag_tool_and_parallel_safe(tmp_path):
         assert result['hit_count'] == 2
         assert result['citations'][0]['id'] == 'S1'
 
+        literature = tools.invoke('search_eeg_literature', {'query': 'ICA rejection', 'top_k': 1})
+        assert literature['evidence_count'] == len(literature['citations']) == 1
+        assert literature['sources'][0]['citation'] == literature['citations'][0]['id'] == 'S1'
+        assert literature['sources'][0]['excerpt'] == literature['citations'][0]['snippet']
+        assert 'rag_base_url' not in literature
+        with pytest.raises(ValueError):
+            tools.invoke('search_eeg_literature', {'query': 'ICA', 'top_k': 11})
+
         # Verify analyze_connectivity description mentions all 6 methods
         conn_desc = tools.registry['analyze_connectivity'].description.lower()
         for method in ('pearson', 'coh', 'imcoh', 'plv', 'pli', 'wpli'):

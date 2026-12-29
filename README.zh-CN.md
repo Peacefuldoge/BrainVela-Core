@@ -4,7 +4,7 @@
 
 EEG-Agent Core 是一个可独立使用的脑电科研处理库，提供原始 EEG 预处理、质量检查、频谱分析、功能连接、手工特征和可视化报告，并可通过 LangGraph 接入大模型组织分析流程。
 
-当前版本为 **0.4.2**。需要 **Python 3.11 或更新版本**，采用 MIT 许可证。
+当前为 **0.4.3 整合分支**。需要 **Python 3.11 或更新版本**，采用 MIT 许可证。
 
 科学工具可以直接从 Python 调用，不需要大模型。项目不包含 Web 应用、聊天终端、vLLM 服务或模型权重；交互界面由独立的 EEG-Agent-UI 项目提供。分析结果用于科研描述，不构成临床诊断。
 
@@ -25,6 +25,8 @@ EEG-Agent Core 是一个可独立使用的脑电科研处理库，提供原始 E
 | [特征变更日志](docs/CHANGELOG_FEATURES.md) | 手工特征提取变更记录 |
 | [迁移说明](docs/MIGRATION.md) | 从 v0.2 单体仓库拆分为 Core + UI |
 
+[v043 与 v0.4.2 的差异、兼容性和验证方法](docs/integration-v043.zh-CN.md)
+
 ## 从 Core 一键启动工作台
 
 在可信的 Core 源码目录中运行以下命令。首次使用建议准备 Python 3.11–3.13、Git、pip 和 venv。
@@ -35,7 +37,7 @@ python -m eeg_agent
 
 启动器会打开 [本机工作台](http://127.0.0.1:8002)，默认开启本地知识库。已安装新版 Core 后也可用 `eeg-agent-workbench`。按 Ctrl+C 结束。原有的 `import eeg_agent` 和预处理脚本不会触发克隆、安装或启动服务。
 
-1. 优先使用与 Core 并列的 `EEG-Agent-UI` 和 `EEG-Agent-RAG`。从安装包启动时，默认查找 `~/.eeg-agent/0.4.2/`。本地组件和已安装的 Python 包能够通过检查时直接使用。
+1. 优先使用与 Core 并列的 `EEG-Agent-UI` 和 `EEG-Agent-RAG`。从安装包启动时，默认查找 `~/.eeg-agent/0.4.3/`。本地组件和已安装的 Python 包能够通过检查时直接使用。
 2. 缺少组件时从 GitHub 的 `Peacefuldoge` 仓库克隆，固定在 `v0.4.2` 的配套提交（UI `55875d9`，RAG `6be8a97`）。新副本以 detached HEAD 方式检出。不会更新、重置或覆盖已有仓库。已有目录不完整时会停止并提示。
 3. 需要安装时在 Core 源码目录内创建 `.venv-workbench-主版本.次版本`。指定组件目录或使用已安装的 Core 时，该环境位于组件目录内。环境可读取当前 Python 的已有依赖。pip 将安装 Core 的 agent 依赖、UI 的 web 依赖及启用的 RAG。首次运行可能需要访问 GitHub 和 Python 包源，不会下载大模型权重。
 

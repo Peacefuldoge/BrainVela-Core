@@ -20,7 +20,7 @@ SYSTEM = ('You are an EEG research workflow orchestrator. Do not diagnose diseas
           'transform_npz contains coefficients, never feed it to an EEG tool. '
           'For uncalibrated *_still.txt use transform_eeg directly with start_sample and sample_count, '
           'window_samples (STFT) and fmin_cps/fmax_cps where applicable. Report counts and cycles/sample only. '
-          'After preprocessing, use $latest_npz or $E#.output_npz; extract_features works only on EEG-window NPZ and returns feature NPZ (not EEG). '
+          'In plans use $E#.output_npz with depends_on, reserving $latest_npz for sequential ReAct; extract_features works only on EEG-window NPZ and returns feature NPZ (not EEG). '
           'If data is already a preprocessed 3D NPZ, skip preprocessing. '
           'When lookup_eeg_evidence is available, you may retrieve EEG guidelines or literature excerpts and cite them as [S1], [S2] in explanations. '
           'Ask for human review when interpolation or ICA assumptions are unclear.')
@@ -127,15 +127,16 @@ class QwenModel:
         from langchain_core.messages import SystemMessage,HumanMessage
         catalog=[{'tool':s.name,'purpose':s.description,'input_schema':s.args.model_json_schema()}
                  for s in tools.registry.values()]
-        extra='ReWOO: define a dependency DAG with depends_on; later steps can use $E1.output_npz.' if rewoo else 'Plan-and-Execute: list ordered steps, using $latest_npz after preprocessing.'
+        extra='ReWOO: define a dependency DAG with depends_on; later steps can use $E1.output_npz.' if rewoo else 'Plan-and-Execute: list ordered steps, using depends_on and explicit $E#.output_npz after preprocessing.'
         if replanning:
             extra+=' Previous attempt failed. Produce a DIFFERENT safe plan; do not repeat the same failed step without changing parameters.'
         prompt={'task':state['task'],'input_file':state['input_path'],
                 'available_tools':catalog,'completed_evidence':state.get('evidence',{}),'qc_summary':state.get('qc_summary',{}),
-                'last_error':state.get('error'),
+                'last_error':state.get('error'), 'active_plan_id':state.get('active_plan_id'),
+                'prior_evidence_reuse':'Only explicit $P1:E1.field may reuse an older plan. Plain $E1.field always refers to the current plan.',
                 'required_response':{'steps':[{'id':'E1','tool':'inspect_eeg','args':{'source':'$input'},'depends_on':[]}]},
                 'instructions':extra+' Output valid JSON only, 1-12 steps. No markdown. '
-                          'Use $input or $latest_npz for sources; only refer to prior $E#.field keys.'}
+                          'Use $input or explicit $E#.field references with depends_on in planned DAGs.'}
         msg=self.chat.invoke([SystemMessage(content=SYSTEM),HumanMessage(content=json.dumps(prompt,ensure_ascii=False,default=str))])
         return parse_plan(extract_json(str(msg.content)), allowed_tools=set(tools.registry))
 
