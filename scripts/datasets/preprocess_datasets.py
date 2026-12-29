@@ -10,10 +10,7 @@ from itertools import groupby, repeat
 import json
 import os
 from pathlib import Path, PureWindowsPath
-import re
-import shutil
 import sys
-import tarfile
 from tempfile import TemporaryDirectory, mkdtemp
 
 import mne
@@ -31,6 +28,7 @@ import MODMA_FINAL as modma
 import PREDCT_FINAL as predct
 import TDBRAIN_FINAL as tdbrain
 from channel_layout import STANDARD_26, STANDARD_64
+from eeg_agent.lemon import unpack_lemon
 from eeg_agent.reproducibility import environment_info, json_write_atomic, sha256_file, source_paths
 from eeg_universal import PREPROCESS_VERSION, Settings, clean_raw, load_raw, window_cleaned_raw
 
@@ -189,25 +187,7 @@ def discover(root: Path, index: Path | None = None, datasets=None) -> list[Recor
 
 
 def read_lemon(source: Path, work: Path):
-    subject = source.name.removesuffix('.tar.gz')
-    expected = {f'{subject}/RSEEG/{subject}.{extension}' for extension in ('vhdr', 'vmrk', 'eeg')}
-    with tarfile.open(source, mode='r|gz') as archive:
-        for member in archive:
-            if member.name in expected and member.isfile():
-                with archive.extractfile(member) as incoming, (work / Path(member.name).name).open('wb') as outgoing:
-                    shutil.copyfileobj(incoming, outgoing, length=1024 * 1024)
-                expected.remove(member.name)
-                if not expected:
-                    break
-    if expected:
-        raise ValueError(f'Missing BrainVision files in {source.name}: {sorted(expected)}')
-    for extension in ('vhdr', 'vmrk'):
-        path = work / f'{subject}.{extension}'
-        content = re.sub(rb'(?m)^DataFile=[^\r\n]+', f'DataFile={subject}.eeg'.encode(), path.read_bytes())
-        if extension == 'vhdr':
-            content = re.sub(rb'(?m)^MarkerFile=[^\r\n]+', f'MarkerFile={subject}.vmrk'.encode(), content)
-        path.write_bytes(content)
-    raw = mne.io.read_raw_brainvision(work / f'{subject}.vhdr', preload=False, verbose='ERROR')
+    raw = mne.io.read_raw_brainvision(unpack_lemon(source, work), preload=False, verbose='ERROR')
     markers = []
     for onset, description in zip(raw.annotations.onset, raw.annotations.description):
         code = description.replace(' ', '').split('/')[-1]

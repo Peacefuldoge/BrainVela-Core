@@ -163,7 +163,7 @@ EEG_26 = resolve_target_names(ORIGINAL_EEG_26, ORIGINAL_EEG_26)
 EOG_CHANNELS = ["VPVA", "VNVB", "HPHL", "HNHR"]
 
 # Other non-EEG channels in the BDF.
-MISC_CHANNELS = ["Erbs", "Mass"]
+MISC_CHANNELS = ["Erbs", "Mass", "OrbOcc", "Resp"]
 STIM_CHANNELS = ["Status"]
 
 

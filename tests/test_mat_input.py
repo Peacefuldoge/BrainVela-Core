@@ -42,6 +42,23 @@ def test_matrix_rate_override_and_axis(tmp_path, rate):
     np.testing.assert_allclose(view["traces"], data.T * 1e3)
 
 
+def test_modma_original_variable_requires_one_matching_matrix(tmp_path):
+    path = tmp_path / "release.mat"
+    data = np.arange(129 * 150).reshape(129, 150)
+    fields = {"a01rest_2020mat": data, "samplingRate": 250, "Impedances_0": np.zeros((129, 1))}
+    savemat(path, fields)
+    tools = EEGTools(tmp_path, tmp_path / "out")
+    with load_raw(path) as raw:
+        np.testing.assert_allclose(raw.get_data(), data * 1e-6)
+    np.testing.assert_array_equal(signal_preview(tools, path)["traces"], data[:8])
+    savemat(path, {**fields, "a02rest_2020mat": data})
+    with pytest.raises(ValueError, match="MAT"):
+        load_raw(path)
+    savemat(path, {"a01rest_2020mat": data, "samplingRate": 250})
+    with pytest.raises(ValueError, match="MAT"):
+        load_raw(path)
+
+
 def test_conflicting_rates_require_explicit_choice(tmp_path):
     path = tmp_path / "ambiguous.mat"
     savemat(path, {"EEG": np.ones((2, 20)), "samplingRate": 256, "sfreq": 128})

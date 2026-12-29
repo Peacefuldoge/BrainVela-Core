@@ -117,7 +117,7 @@ def _inspect_continuous(tools, paths, params, limit):
         )
         if info["kind"] != "continuous":
             raise ValueError("Already windowed NPZ. Select a continuous recording for preprocessing.")
-    elif source.suffix.lower() == ".mat":
+    elif source.suffix.lower() in {".mat", ".raw"}:
         # A MATLAB EEG struct may store the samples and rate inside the struct.
         inputs = {key: params[key] for key in ("input_sfreq", "input_channels", "mat_unit")}
         tools.invoke("inspect_eeg", {"source": str(source), **inputs})

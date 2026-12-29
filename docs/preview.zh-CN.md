@@ -25,20 +25,36 @@ with TemporaryDirectory() as output:
 ## 选择记录与窗口
 
 - `inspect_numeric(tools, source, *, input_sfreq=None, input_channels=None, mat_unit="uV", max_uncompressed_bytes=536870912)` 读取 NPY、NPZ 或数值 MAT 的数组头和必要元数据。返回 `kind`、原始 `shape`、按通道方向解释后的 `n_samples`、`sfreq`、`channels`、`source_unit` 和展开字节数。预检不检查全部信号样本。
-- MAT 支持二维实数矩阵 `EEG` 或 `data`，采样率使用 `samplingRate`、`sfreq`、`srate`，缺失或冲突时请明确提供 `input_sfreq`。默认通道在前，按 `mat_unit` 解释输入单位。每次切换片段时 SciPy 读取完整信号变量，文件和矩阵均受预览体积上限约束。EEGLAB 结构体请先预处理，v7.3 请先转换。
+- MAT 支持二维实数矩阵 `EEG` 或 `data`，也可识别变量名、通道数、阻抗矩阵与采样率均符合原始导出格式的单条 MODMA 静息记录。采样率使用 `samplingRate`、`sfreq` 或 `srate`，缺失或冲突时请明确提供 `input_sfreq`。默认通道在前，按 `mat_unit` 解释输入单位。MATLAB v7.3 文件请另存为 v7 MAT 或 NPZ。
+- MAT 中的单个 EEGLAB 结构体可直接调用 `signal_preview`。程序通过 `load_raw` 读取连续二维实数矩阵 `EEG.data`、采样率 `EEG.srate` 和可用的 `EEG.chanlocs.labels`。`input_sfreq` 和 `input_channels` 可以覆盖原值。此格式需要载入完整变量，无法用 `inspect_numeric` 只读取数组头。
 - `signal_preview(tools, source, *, window=0, channels=None, max_windows=32, max_points=1000, zoom=1, offset=0, input_sfreq=None, input_channels=None, mat_unit="uV")` 中的 `window` 从 0 开始。默认显示前 8 个通道，可按名称指定 1–32 个通道及顺序。`max_points` 允许 2–2048，`max_windows` 允许 1–128。
 - `zoom` 取 1、2、4 或 8，缩放后的区域应至少包含两个采样点。`offset` 取 0–1，对应可平移区间内从最左到最右的位置。Core 直接取可见范围的原始采样点，边缘包含用于绘制跨界线段的相邻点。平移与缩放不改变完整片段的统计量、频谱、连接和趋势。绘制波形时请按实际时间定位，不能假定采样间距始终均匀。
 - 三维窗口 NPZ 的维度顺序为窗口、通道、采样点。使用 Core 的 `read_npz` 均匀抽窗并确保包含所选窗口，`window_indices` 列出实际索引。缺少有效 `sfreq` 时需先补齐文件。单位来自 `data_unit`，缺失时沿用 Core 的 µV 假设。
 - 二维 NPY 或 NPZ 使用 `input_sfreq`、`input_channels` 优先覆盖文件中的值。默认通道在前。若名称数只与第二维相等，视第二维为通道。文件声明的单位优先，缺失时使用 `mat_unit`。支持 V、mV 和 µV。NPY 需显式提供采样率。
-- 连续数据每约 10 秒分为一个预览片段，只计算当前片段。末段可较短，孤立的最后一个采样点并入前段。`n_windows` 在此表示可预览的片段数，`recording_seconds` 表示原始总时长。单文件 EDF 和 BDF 由 MNE 按片段读取 EEG 通道，`source_unit="V"` 表示 MNE 输出的伏特。其他受支持的连续格式可先预处理并选择生成的窗口 NPZ。分片 FIF 需要先导出为独立的单文件记录。
+- 连续记录通常以约 10 秒为一段，只计算当前片段。末段可较短，孤立的最后一个采样点并入前段。`n_windows` 表示可预览的片段数，`recording_seconds` 表示原始总时长。经 MNE 读取的信号按 EEG 通道数和采样率选取能放入单窗上限的最长整秒，范围为 1–10 秒，并为孤立末点预留空间。例如，62 个 EEG 通道、2500 Hz 的记录通常按 6 秒分段。请使用返回的 `window_start_sec` 和 `window_end_sec` 定位。
+
+### 打开带文件头或伴随文件的记录
+
+| 格式 | 选择方法与读取行为 |
+| --- | --- |
+| EDF、BDF | 选择单个记录文件，按片段读取 EEG 通道 |
+| EEGLAB SET | 选择连续记录的 `.set`，保留其引用的 `.fdt`。外接 FDT 可按段读取。若样本内嵌在 SET 中，MNE 可能在打开文件或首次取样时加载整条信号 |
+| BrainVision | 选择 `.vhdr`，保留文件头声明的 `.eeg` 和 `.vmrk`。二进制信号按片段读取，ASCII 信号可能需要先建立整份文件的行索引 |
+| EGI Simple Binary | 选择连续 `.raw`（版本 2、4、6）。读取器先扫描全部采样帧以提取事件，再选取 EEG 片段。事件按注释读取，刺激通道不参与波形和统计。默认名称 `E1`、`E2` 等来自通道顺序 |
+
+选择主文件时，Core 会核对伴随文件是否存在、是否处于允许的根目录及是否超出文件大小上限。上传时应把同一条记录的文件放在同一批次，文件头不能指向其他上传目录。二进制伴随文件长度与完整采样帧不符时请检查复制是否完整。其他受支持的连续格式可先预处理并选择生成的窗口 NPZ。分片 FIF 需要先导出为独立的单文件记录。
+
+预览只使用 MNE 识别为 EEG 的通道。BDF、SET、VHDR 和结构体 MAT 会进一步识别已知眼电与辅助传感器。省略其他类型通道时，`warnings` 给出数量。通道类型仍需结合采集记录核实。
 
 ## 先核对单位和通道来源
 
-`unit_assumed=true` 表示数值文件没有声明振幅单位。`source_unit` 显示实际采用的输入单位，预览统一换算为 µV。若连续 NPY 以伏特保存，传入 `mat_unit="V"`。把伏特误当成微伏会使振幅缩小一百万倍。
+数值文件未声明振幅单位时，`unit_assumed=true`。`source_unit` 显示实际采用的输入单位，预览统一换算为 µV。若连续 NPY 或结构体 MAT 以伏特保存，传入 `mat_unit="V"`。把伏特误当成微伏会使振幅缩小一百万倍。
+
+EDF、BDF、SET、VHDR 和 EGI 的 `source_unit="V"` 表示 MNE 返回的伏特。EGI 文件头的位深或量程为零时，`unit_assumed=true`，MNE 按每个输入单位 1 µV 换算。请先核对采集参数，再比较绝对幅度和功率。结构体 MAT 的 `source_unit` 仍记录 `mat_unit`，预览按 MNE 已换算的伏特计算，避免重复换算。
 
 缺少通道名时，连续数据使用 `EEG1`、`EEG2` 等序号，三维窗口数据使用 `Ch1`、`Ch2` 等序号。NPZ 即使保存了名称，只要顶层 `channels_assumed` 或 `metadata_json` 中的同名标记为真，也按自动编号处理。对连续数据，明确提供经过核对的 `input_channels` 可替换这组名称和来源标记。三维数据使用文件内的来源信息。
 
-预处理版本 `2.0.2` 会将来源标记写入窗口 NPZ 和内嵌元数据。通过 `preprocess_eeg` 生成的标准元数据中还可检查 `data.channels_assumed`。较早的文件若只有名称而无来源标记，程序无法仅凭名称确定电极是否经过核实。请查阅采集记录，必要时从连续数据重新处理。
+预处理版本 `2.0.3` 会将来源标记写入窗口 NPZ 和内嵌元数据。通过 `preprocess_eeg` 生成的标准元数据中还可检查 `data.channels_assumed`。较早的文件若只有名称而无来源标记，程序无法仅凭名称确定电极是否经过核实。请查阅采集记录，必要时从连续数据重新处理。
 
 ## 数值、单位与范围
 
@@ -46,6 +62,7 @@ with TemporaryDirectory() as output:
 | --- | --- |
 | `time_sec`、`sample_indices` | 窗内相对秒数与采样点索引，所有选中通道共享同一时间轴。显示点数不足时保留首尾，预算允许时同时保留每个选中通道的最高和最低点。局部次峰可能不显示 |
 | `trace_decimated`、`max_abs_uv` | 当前波形是否仍有抽点，以及每个选中通道在完整片段内的最大绝对振幅，供缩放时稳定显示刻度 |
+| `median_uv`、`p99_abs_dev_uv` | 按 `selected_channels` 排列的整窗中位数和相对该中位数的绝对偏差第 99 百分位，单位 µV。用于显示基线和量程，不改变原始采样值。两者不受平移、缩放或抽点影响 |
 | `window_start_sec`、`window_end_sec` | 对应原记录的左闭右开时间区间。三维文件缺失起止时间时两者均为 `null`，`time_source="unknown"`，不可从窗口编号推断连续时间 |
 | `traces`、`ptp_uv`、`psd.values` | 按 `selected_channels` 顺序返回当前窗口的波形、峰峰值和 Welch 功率谱密度。前两者单位为 µV，后者为 µV²/Hz。频率轴见 `psd.freq_hz`，原始频点数见 `psd.full_bin_count` |
 | `rms_uv`、`power_uv2`、`bands` | 按全部 `channels` 排列。分别为 RMS、总功率和各频带的绝对功率、相对百分比。相对功率分母为 `power_range_hz` 内积分，通常为 1–45 Hz，上界受最高可用频率限制 |
@@ -81,6 +98,8 @@ with TemporaryDirectory() as output:
 ## 资源与错误处理
 
 NPY 和 NPZ 预览的默认文件大小上限为 512 MiB（536,870,912 字节）。NPZ 全部成员的展开总量也受此限制，若 `EEGTools` 的限制更小则取较小值。NPZ 最多 256 个成员，每项辅助元数据最多 4 MiB，其中采样率、通道名、单位和独立的 `channels_assumed` 标记各不超过 256 KiB。拒绝对象数组、重复成员、异常头部和尺寸与内容不符的文件。当前支持 NPY 1.0、2.0 头。
+
+MAT 和 SET 主文件同样受 512 MiB 预览上限约束。MAT 每次切换片段都需读取完整信号变量。平面矩阵按文件中的数据类型检查矩阵大小。结构体 MAT 和内嵌 SET 按全部通道、采样点和每值 8 字节核对完整信号体积。读取器可能在取得信号维度前已经分配内存，上限不能保证进程的峰值内存。大记录可先分段保存，或为 SET 使用外接 FDT。外接 FDT、BrainVision 文件和其他原始记录受 `EEGTools.max_source_mb` 的单文件限制。EGI 的事件矩阵另有 512 MiB 上限，读取前按事件通道数 × 采样点数 × 8 字节核对。
 
 支持最多 256 个通道和 100 万个三维窗口，单窗最多 1,048,576 个信号数值。抽中信号或 FC 各最多 4,194,304 个数值，实际抽窗减少时会提示。二维 NPZ 只保留当前片段，定位时可能仍需解压前面的字节。对三维记录，交互预览和跨记录比较分块读取 `data` 与按窗保存的 `fc`，只保留抽中的窗口。为校验 ZIP 的 CRC，流式读取仍会读完相关成员，切窗耗时受文件大小和压缩方式影响。离线分析和图表生成仍可能整体加载数据。降低 `max_windows` 无法绕过体积检查。遇到超限时请按完整时间段拆分文件副本，保留单位、通道来源和时间信息。
 

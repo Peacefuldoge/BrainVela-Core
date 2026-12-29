@@ -607,3 +607,42 @@ def test_short_last_interval_cannot_be_zoomed_past_original_sample_count(tools, 
     with pytest.raises(ValueError, match="缩放"):
         signal_preview(tools, source, window=1, zoom=8, offset=1)
     assert signal_preview(tools, source, window=1)["sample_indices"] == [0, 1]
+
+
+def test_trace_scale_statistics_use_all_samples_in_selected_order(tools, save):
+    from eeg_agent.preview import signal_preview
+
+    values = np.array([[8.0, 12, 16, 12], [77.0] * 4, [-16.0, -22, -22, -28]])
+    samples = np.tile(values, 500)
+    samples[0, 2] = 90000
+    path = save("baseline.npz", data=samples, channel_names=["Fz", "Cz", "Pz"], sfreq=200)
+    for options in ({"max_points": 9}, {"zoom": 8, "offset": 1}):
+        view = signal_preview(tools, path, channels=["Pz", "Fz", "Cz"], **options)
+        assert view["median_uv"] == [-22, 12, 77]
+        assert view["p99_abs_dev_uv"] == [6, 4, 0]
+        assert view["max_abs_uv"] == [28, 90000, 77]
+        assert view["ptp_uv"] == [12, 89992, 0]
+        np.testing.assert_array_equal(view["traces"], samples[[2, 0, 1]][:, view["sample_indices"]])
+
+
+def test_bdf_retypes_auxiliary_sensors_before_preview(tools, save):
+    from eeg_agent.preview import signal_preview
+
+    names = ["Fz", "VPVA", "VNVB", "HPHL", "HNHR", "Erbs", "Mass", "OrbOcc", "Resp", "Cz"]
+    n = len(names)
+    general = (
+        " " * 160 + "01.01.2512.00.00"
+        + f"{256 * (1 + n):<8}" + " " * 44 + f"{1:<8}{1:<8}{n:<4}"
+    )
+    limits = "-8388608" * n + "8388607 " * n
+    channels = (
+        "".join(f"{name:<16}" for name in names)
+        + " " * (80 * n) + "uV      " * n + limits * 2
+        + " " * (80 * n) + "128     " * n + " " * (32 * n)
+    )
+    samples = np.arange(128 * n, dtype="<i4").reshape(n, 128)
+    payload = samples.view("u1").reshape(-1, 4)[:, :3].tobytes()
+    path = save("multi.bdf", archive_bytes=b"\xffBIOSEMI" + (general + channels).encode() + payload)
+    view = signal_preview(tools, path)
+    assert view["channels"] == ["Fz", "Cz"]
+    np.testing.assert_allclose(view["traces"], samples[[0, -1]])

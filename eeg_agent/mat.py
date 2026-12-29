@@ -1,6 +1,7 @@
 """Distinguish flat MATLAB recordings from a nested EEGLAB structure."""
 
 import math
+import re
 
 import numpy as np
 from scipy.io import loadmat, whosmat
@@ -38,6 +39,19 @@ def sampling_rate(fields, override=None):
     return rates[0]
 
 
+def modma_key(shapes):
+    """Recognize the original 128/129-channel export, never pick by size alone."""
+    candidates = [
+        key for key, shape in shapes.items()
+        if re.fullmatch(r"a\d+_?rest_\d+(?:_\d+)?mat", key, re.IGNORECASE)
+        and len(shape) == 2 and shape[0] in (128, 129)
+        and shapes.get("Impedances_0") in ((shape[0],), (shape[0], 1))
+    ]
+    if "samplingRate" not in shapes or len(candidates) != 1:
+        raise ValueError("MAT 需要 EEG 或 data 二维矩阵、EEG.data 结构体或唯一可辨识的 MODMA 静息记录")
+    return candidates[0]
+
+
 def matrix_header(path, override=None, limit=None):
     """Read dimensions and scalar rate variables without loading the signal."""
     try:
@@ -51,10 +65,10 @@ def matrix_header(path, override=None, limit=None):
         raise ValueError("MAT 文件包含重名变量")
     key = "EEG" if "EEG" in items else "data"
     if key not in items:
-        raise ValueError("MAT 需要 EEG 或 data 二维数值矩阵，或 EEG.data 结构体")
+        key = modma_key({name: shape for name, (shape, _) in items.items()})
     shape, kind = items[key]
     if key == "EEG" and kind == "struct":
-        raise StructuredEEG("EEGLAB 结构体请先预处理，再预览分窗信号")
+        raise StructuredEEG("EEG.data 结构体无法只读矩阵头，请使用 signal_preview 或 inspect_eeg")
     if len(shape) != 2 or min(shape) < 1 or kind not in _TYPES:
         raise ValueError(f"MAT {key} 必须为非空二维连续数值矩阵，收到 {shape} ({kind})")
     dtype = np.dtype(_TYPES[kind])

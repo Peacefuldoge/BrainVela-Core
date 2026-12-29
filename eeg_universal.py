@@ -103,10 +103,12 @@ def parse_names(value: str | None) -> tuple[str, ...] | None:
 def _maybe_attach_montage(raw: mne.io.BaseRaw, montage: str | None):
     if montage:
         raw.set_montage(montage, on_missing='ignore', verbose='ERROR')
-    elif raw.get_montage() is None:
+    elif raw.get_montage() is None or not _positions(raw):
         names = raw.ch_names
         candidate = 'GSN-HydroCel-129' if any(x.startswith('E') and x[1:].isdigit() for x in names) else 'colin27_1020'
-        raw.set_montage(candidate, on_missing='ignore', verbose='ERROR')
+        # EEGLAB exports often capitalize midline names (FZ, CZ, OZ).
+        unique = len({n.lower() for n in names}) == len(names)
+        raw.set_montage(candidate, match_case=not unique, on_missing='ignore', verbose='ERROR')
 
 
 def _positions(raw: mne.io.BaseRaw) -> dict[str, np.ndarray]:
@@ -159,7 +161,7 @@ def _select_evenly(raw: mne.io.BaseRaw, count: int) -> list[str]:
     return [name for i, name in enumerate(names) if i in keep]
 
 
-PREPROCESS_VERSION = '2.0.2'
+PREPROCESS_VERSION = '2.0.3'
 
 
 def harmonize_raw(raw: mne.io.BaseRaw, cfg: Settings, *, montage: str | None = None,
@@ -168,13 +170,8 @@ def harmonize_raw(raw: mne.io.BaseRaw, cfg: Settings, *, montage: str | None = N
 
     source_map maps desired target names -> existing source names, e.g. Fp1:E22.
     """
-    raw = raw.copy().load_data()
-    # The four original datasets encode ocular sensors under several aliases.
-    known_eog = {'HEOG', 'VEOG', 'VPVA', 'VNVB', 'HPHL', 'HNHR', 'EOG', 'EOG1', 'EOG2'}
-    ocular = {name: 'eog' for name in raw.ch_names
-              if name.upper() in known_eog or name.upper().startswith('EOG-')}
-    if ocular:
-        raw.set_channel_types(ocular, verbose='ERROR')
+    from eeg_agent.resting import type_auxiliary
+    raw = type_auxiliary(raw.copy()).load_data()
     src_count = len(mne.pick_types(raw.info, eeg=True, exclude=[]))
     if not src_count:
         raise ValueError('No EEG channels were identified in source')
@@ -349,6 +346,9 @@ def load_blocks(path: Path | None, raw: mne.io.BaseRaw, default_label: str):
     If event TSV is supplied but invalid, fail closed; never silently treat as
     continuous and let windows bridge different physiological states.
     """
+    from eeg_agent.resting import annotation_intervals, exclude_artifacts, is_exclusion, resting_blocks
+
+    intervals, exclusions = annotation_intervals(raw)
     if path:
         df = pd.read_csv(path, sep='\t')
         if not {'onset', 'duration'}.issubset(df.columns):
@@ -358,14 +358,22 @@ def load_blocks(path: Path | None, raw: mne.io.BaseRaw, default_label: str):
         for row in df.itertuples(index=False):
             block = (float(row.onset), float(row.onset) + float(row.duration),
                      str(getattr(row, field)) if field else default_label)
+            if field and is_exclusion(block[2]):
+                if not np.isfinite(block[:2]).all() or block[1] < block[0]:
+                    raise ValueError(f'Invalid exclusion interval: {block}')
+                exclusions.append(block[:2])
+                continue
             if 'event_code' in df:
                 block += (int(row.event_code),)
             blocks.append(block)
-    elif raw.annotations and len(raw.annotations):
-        blocks = [(float(t), float(t + d), str(label)) for t, d, label in
-                  zip(raw.annotations.onset, raw.annotations.duration, raw.annotations.description) if d > 0]
         if not blocks:
-            raise ValueError('Annotations contain only instantaneous markers (duration=0). '
+            raise ValueError('Events TSV has no valid task intervals')
+    elif raw.annotations and len(raw.annotations):
+        # Markers for a recognized protocol take precedence over unrelated
+        # duration annotations. Unknown point events cannot define intervals.
+        blocks = resting_blocks(raw) or intervals
+        if not blocks:
+            raise ValueError('Annotations contain only instantaneous markers or exclusions. '
                              'Supply an onset/duration --events-tsv, use a dataset-specific adapter, '
                              'or deliberately set --ignore-annotations to process the entire recording.')
     else:
@@ -376,7 +384,7 @@ def load_blocks(path: Path | None, raw: mne.io.BaseRaw, default_label: str):
             raise ValueError(f'Invalid event interval: {blocks[i]}')
         if i and start < blocks[i-1][1] - 1e-8:
             raise ValueError(f'Overlapping event intervals {blocks[i-1]} / {blocks[i]}')
-    return blocks
+    return exclude_artifacts(blocks, exclusions)
 
 
 def make_windows(raw: mne.io.BaseRaw, cfg: Settings, blocks):
@@ -535,16 +543,27 @@ def preprocess_raw(raw: mne.io.BaseRaw, cfg: Settings, *, event_blocks=None,
 
 
 def load_raw(path: Path, *, input_sfreq: float | None = None,
-             input_channels: Sequence[str] | None = None, mat_unit: str = 'uV'):
+             input_channels: Sequence[str] | None = None, mat_unit: str = 'uV', preload: bool = True):
     """Supported input: FIF/EDF/BDF/SET/VHDR/CNT, NPY/NPZ NxT, MAT EEG struct or 2D data."""
+    from eeg_agent.resting import type_auxiliary
     path = Path(path)
     suffix = path.suffix.lower()
     readers = {'.fif': mne.io.read_raw_fif, '.edf': mne.io.read_raw_edf,
                '.bdf': mne.io.read_raw_bdf, '.set': mne.io.read_raw_eeglab,
                '.vhdr': mne.io.read_raw_brainvision, '.cnt': mne.io.read_raw_cnt}
+    if suffix == '.raw':
+        from eeg_agent.egi import check_egi
+        header = check_egi(path)
+        raw = mne.io.read_raw_egi(path, preload=preload, events_as_annotations=True, verbose='ERROR')
+        raw._eeg_unit_assumed = header['unit_assumed']
+        raw._eeg_channels_assumed = True
+        return raw
     if suffix in readers:
-        return readers[suffix](path, preload=True, verbose='ERROR')
+        raw = readers[suffix](path, preload=preload, verbose='ERROR')
+        raw._eeg_source_name = path.name
+        return type_auxiliary(raw)
     assumed = False
+    events = None
     if suffix == '.npy':
         data = np.load(path, allow_pickle=False)
         sfreq = input_sfreq
@@ -573,6 +592,7 @@ def load_raw(path: Path, *, input_sfreq: float | None = None,
             if isinstance(eeg, np.ndarray) or not hasattr(eeg, 'data'):
                 raise ValueError('Expected a single EEG structure with EEG.data')
             data = np.asarray(eeg.data)
+            events = getattr(eeg, 'event', None)
             if data.ndim == 1:
                 data = data[None, :]
             if data.dtype.kind not in 'fiu':
@@ -609,7 +629,11 @@ def load_raw(path: Path, *, input_sfreq: float | None = None,
     info = mne.create_info(list(names), sfreq, ['eeg'] * len(names))
     raw = mne.io.RawArray(data.astype(np.float64) * factor, info, verbose='ERROR')
     raw._eeg_channels_assumed = assumed
-    return raw
+    raw._eeg_source_name = path.name
+    if events is not None:
+        from eeg_agent.resting import attach_eeglab_events
+        attach_eeglab_events(raw, events)
+    return type_auxiliary(raw)
 
 
 def main(argv=None):

@@ -410,18 +410,12 @@ def load_modma_mat(
             "This script expects a MAT structure readable by scipy.io.loadmat."
         ) from exc
 
-    if "EEG" not in mat:
-        visible_keys = [
-            key
-            for key in mat.keys()
-            if not key.startswith("__")
-        ]
-        raise KeyError(
-            f"{mat_path.name}: expected MATLAB variable 'EEG', "
-            f"found {visible_keys}"
-        )
+    key = "EEG"
+    if key not in mat:
+        from eeg_agent.mat import modma_key
 
-    eeg = mat["EEG"]
+        key = modma_key({k: np.shape(v) for k, v in mat.items() if not k.startswith("__")})
+    eeg = mat[key]
 
     # A flat EEG array has a .data memoryview, not an EEGLAB data field.
     matrix = isinstance(eeg, np.ndarray) and eeg.dtype.kind in "fiu"
@@ -527,7 +521,7 @@ def load_modma_mat(
         channel_labels_match = None
 
     mat_info = {
-        "mat_variable": "EEG",
+        "mat_variable": key,
         "original_eeg_data_shape": list(
             channel_first.shape
         ),

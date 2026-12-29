@@ -14,6 +14,7 @@ import numpy as np
 from numpy.lib import format as npy
 
 from .features import DEFAULT_BANDS, UNIT_TO_UV
+from .mat import StructuredEEG
 from .numeric import array_header as _header
 from .numeric import generated_channel_names
 from .tools import EEGTools
@@ -23,6 +24,7 @@ _MAX_BYTES = 512 * _MIB
 _MAX_CHANNELS = 256
 _MAX_WINDOW_VALUES = 1024**2
 _MAX_SELECTED_VALUES = 4 * _MAX_WINDOW_VALUES
+_MNE_FORMATS = {".edf", ".bdf", ".set", ".vhdr", ".raw"}
 
 
 @contextmanager
@@ -321,7 +323,18 @@ def _continuous(info, window, raw=None):
     from eeg_visualization import EEGRecord
 
     sfreq, names, n = info["sfreq"], info["channels"], info["n_samples"]
-    segment = max(2, round(sfreq * 10))
+    # Choose one width for the entire recording, including the case where
+    # a lone trailing sample will be appended to the final complete segment.
+    seconds = 10
+    if raw is not None:
+        for seconds in range(10, 0, -1):
+            width = max(2, round(sfreq * seconds))
+            longest = min(n, width) + int(n > width and n % width == 1)
+            if longest * len(names) <= _MAX_WINDOW_VALUES:
+                break
+        else:
+            raise ValueError("连续数据每秒超出预览上限 (limit)，请先降采样或拆分通道")
+    segment = max(2, round(sfreq * seconds))
     # Include a single trailing sample in the preceding segment.
     count = (n + segment - 2) // segment
     _integer(window, "window", 0, count - 1)
@@ -335,11 +348,15 @@ def _continuous(info, window, raw=None):
         values = raw.get_data(picks=names, start=start, stop=stop)
         positions = None
     unit = info["source_unit"]
-    data = np.asarray(values, dtype=np.float64) * UNIT_TO_UV[unit.lower()]
+    # MNE get_data() returns volts, even for a MAT file supplied in mV or µV.
+    factor = UNIT_TO_UV["v" if raw is not None else unit.lower()]
+    data = np.asarray(values, dtype=np.float64) * factor
     if not np.isfinite(data).all():
         raise ValueError("当前片段包含非有限值，请先检查原始数据")
     info["recording_seconds"] = n / sfreq
-    info["warnings"].append("连续信号仅预览当前约 10 秒片段，末段长度可能不同。未执行预处理。")
+    info["warnings"].append(
+        f"连续信号按约 {seconds} 秒分段，仅预览当前 {(stop - start) / sfreq:g} 秒。未执行预处理。"
+    )
     return EEGRecord(
         path=Path(info["source"]),
         data=data[None],
@@ -358,6 +375,65 @@ def _continuous(info, window, raw=None):
     )
 
 
+def _raw_preview(path, raw, window, limit, *, mat_unit=None):
+    """Select physical EEG channels after validating multi-file sources in _resolve."""
+    import mne
+
+    ext = path.suffix.lower()
+    picks = mne.pick_types(raw.info, eeg=True, exclude=[])
+    if not 1 <= len(picks) <= _MAX_CHANNELS or raw.n_times < 2:
+        raise ValueError(f"预览需要 1..{_MAX_CHANNELS} 个 EEG 通道和至少 2 个采样点")
+    warnings = []
+    # Top-level EEGLAB arrays can appear lazy but MNE caches the entire
+    # embedded signal on the first get_data(). A separate FDT stays seekable.
+    embedded = ext == ".set" and any(
+        name is not None and Path(name).resolve() == path for name in raw.filenames
+    )
+    if ext in {".set", ".vhdr"} and not embedded and not raw.preload:
+        # MNE derives BrainVision's sample count by flooring file size, while
+        # EEGLAB trusts the header. Neither excludes a truncated final frame.
+        if ext == ".set":
+            width = 4  # external EEGLAB FDT uses float32
+        elif raw._raw_extras[0].get("offsets") is not None:
+            width = None  # ASCII, indexed by line offsets
+        else:
+            width = {"short": 2, "int": 4, "single": 4}.get(raw.orig_format)
+        expected_samples = len(raw.ch_names) * raw.n_times
+        if width and Path(raw.filenames[0]).stat().st_size != expected_samples * width:
+            raise ValueError("伴随数据文件的字节数与完整采样帧不符，请检查文件是否被截断")
+    if embedded or raw.preload:
+        if len(raw.ch_names) * raw.n_times * 8 > limit:
+            raise ValueError(f"完整信号超过预览上限 (limit {limit} bytes)，请先拆分记录")
+        if mat_unit is not None:
+            warnings.append(f"MAT 结构体需完整读取，按输入设置采用 {mat_unit}。")
+        elif embedded:
+            warnings.append("SET 内嵌信号可能完整载入内存，大记录建议另存为 SET 和 FDT。")
+        else:
+            warnings.append("读取器已将完整记录载入内存。")
+    unit_assumed = mat_unit is not None or bool(getattr(raw, "_eeg_unit_assumed", False))
+    if ext == ".raw" and unit_assumed:
+        warnings.append("EGI 位深或量程缺失，MNE 按每个输入单位 1 µV 换算，请核对采集参数。")
+    assumed = bool(getattr(raw, "_eeg_channels_assumed", False))
+    if assumed:
+        warnings.append("原始通道名缺失或为自动编号，不能据此匹配电极。")
+    if len(picks) != len(raw.ch_names):
+        warnings.append(f"仅预览 EEG 通道，已排除 {len(raw.ch_names) - len(picks)} 个其他通道。")
+    info = {
+        "source": str(path),
+        "kind": "continuous",
+        "sfreq": _rate(raw.info["sfreq"]),
+        "n_samples": int(raw.n_times),
+        "channels": [raw.ch_names[i] for i in picks],
+        "source_unit": mat_unit or "V",
+        "unit_assumed": unit_assumed,
+        "channels_assumed": assumed,
+        "has_window_times": True,
+        "has_fc": False,
+        "warnings": warnings,
+    }
+    return _continuous(info, window, raw), info
+
+
 def _read(
     tools,
     source,
@@ -369,35 +445,39 @@ def _read(
     mat_unit="uV",
     windowed_only=False,
 ):
-    path = tools._resolve(
-        source, suffix={".npz"} if windowed_only else {".npz", ".npy", ".mat", ".edf", ".bdf"}
-    )
-    if path.suffix.lower() in {".edf", ".bdf"}:
-        import mne
+    # EEGTools validates source_paths (including the upload bundle and each
+    # companion's size) before the MNE reader can follow a header reference.
+    suffixes = {".npz"} if windowed_only else {".npz", ".npy", ".mat", *_MNE_FORMATS}
+    path = tools._resolve(source, suffix=suffixes)
+    ext = path.suffix.lower()
+    limit = min(_MAX_BYTES, int(tools.max_source_mb * _MIB))
+    if ext in _MNE_FORMATS:
+        from eeg_universal import load_raw
 
-        reader = mne.io.read_raw_edf if path.suffix.lower() == ".edf" else mne.io.read_raw_bdf
-        with reader(path, preload=False, verbose="ERROR") as raw:
-            picks = mne.pick_types(raw.info, eeg=True, exclude=[])
-            if not 1 <= len(picks) <= _MAX_CHANNELS or raw.n_times < 2:
-                raise ValueError(f"预览需要 1..{_MAX_CHANNELS} 个 EEG 通道和至少 2 个采样点")
-            info = {
-                "source": str(path),
-                "kind": "continuous",
-                "sfreq": _rate(raw.info["sfreq"]),
-                "n_samples": int(raw.n_times),
-                "channels": [raw.ch_names[i] for i in picks],
-                "source_unit": "V",
-                "unit_assumed": False,
-                "channels_assumed": False,
-                "has_window_times": True,
-                "has_fc": False,
-                "warnings": [],
-            }
-            return _continuous(info, window, raw), info
+        if ext == ".set" and path.stat().st_size > limit:
+            raise ValueError(f"SET 文件超过预览上限 (limit {limit} bytes)，请拆分或外置 FDT")
+        with load_raw(path, preload=False) as raw:
+            return _raw_preview(path, raw, window, limit)
 
-    info = inspect_numeric(
-        tools, path, input_sfreq=input_sfreq, input_channels=input_channels, mat_unit=mat_unit
-    )
+    try:
+        info = inspect_numeric(
+            tools, path, input_sfreq=input_sfreq, input_channels=input_channels, mat_unit=mat_unit
+        )
+    except StructuredEEG:
+        if ext != ".mat":
+            raise
+        from eeg_universal import load_raw
+
+        unit = str(mat_unit).strip()
+        if unit.lower() not in UNIT_TO_UV:
+            raise ValueError("mat_unit 应为 V、mV 或 µV")
+        with load_raw(
+            path,
+            input_sfreq=_rate(input_sfreq) if input_sfreq is not None else None,
+            input_channels=input_channels,
+            mat_unit=unit.replace("µ", "u").replace("μ", "u"),
+        ) as raw:
+            return _raw_preview(path, raw, window, limit, mat_unit=unit)
     info["warnings"] = []
     if info["unit_assumed"]:
         info["warnings"].append(f"文件未声明单位，采用 {info['source_unit']}。")
@@ -639,6 +719,10 @@ def signal_preview(
         else ("recording" if info["has_window_times"] else "unknown")
     )
     points, decimated = _trace_indices(data, rows, max_points, zoom, offset)
+    # Keep both the baseline and the gain stable when panning or decimating.
+    selected_data = data[rows]
+    median = np.median(selected_data, axis=1)
+    deviation = np.percentile(np.abs(selected_data - median[:, None]), 99, axis=1)
     if decimated:
         info["warnings"].append("波形按采样点抽取显示，峰峰值、频谱与连接仍使用完整片段。")
     trend = []
@@ -683,10 +767,12 @@ def signal_preview(
         "recording_seconds": info.get("recording_seconds"),
         "sample_indices": points.tolist(),
         "trace_decimated": decimated,
+        "median_uv": median.tolist(),
+        "p99_abs_dev_uv": deviation.tolist(),
         "max_abs_uv": [float(max(abs(data[i].min()), abs(data[i].max()))) for i in rows],
         "time_sec": (points / record.sfreq).tolist(),
         "traces": data[np.ix_(rows, points)].tolist(),
-        "ptp_uv": np.ptp(data[rows], axis=1).tolist(),
+        "ptp_uv": np.ptp(selected_data, axis=1).tolist(),
         "trend": trend,
         "fc": {
             "method": "pearson",

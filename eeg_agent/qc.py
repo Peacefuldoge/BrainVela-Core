@@ -32,10 +32,14 @@ def assess_windows(x: np.ndarray, sfreq: float, *, unit: str='uV',
     channels=[]
     for c in range(x.shape[1]):
         issues=[]
+        observed = clean[:, c, :][finite[:, c, :]]
+        center = float(np.median(observed)) if observed.size else None
+        peak = float(np.max(np.abs(observed-center))) if observed.size else None
         if flat[c]>.1:issues.append('flat_or_low_variance')
         if excessive[c]>.1:issues.append('high_amplitude')
         if any(values[c]>line_ratio_limit for values in line.values()):issues.append('line_noise')
         channels.append({'index':c,'flat_window_fraction':round(float(flat[c]),4),
+                         'median_uv':center,'centered_max_uv':peak,
                          'excessive_amplitude_window_fraction':round(float(excessive[c]),4),
                          'issues':issues})
     flagged=[c['index'] for c in channels if c['issues']]

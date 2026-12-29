@@ -255,6 +255,10 @@ def test_modma_matrix_uses_stored_rate(tmp_path):
     data, sfreq, _, info = datasets.modma.load_modma_mat(source)
     np.testing.assert_array_equal(matrix, data)
     assert sfreq == info["mat_sfreq"] == 500
+    savemat(source, {"a01rest_2020mat": matrix, "samplingRate": 500, "Impedances_0": np.zeros((129, 1))})
+    data, sfreq, _, info = datasets.modma.load_modma_mat(source)
+    np.testing.assert_array_equal(matrix, data)
+    assert info["mat_variable"] == "a01rest_2020mat"
 
 
 def test_release_reader_rejects_fdt_redirected_by_set_header(tmp_path):

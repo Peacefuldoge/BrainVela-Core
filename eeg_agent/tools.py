@@ -42,7 +42,7 @@ from .science import review_preprocessing
 # pyplot owns process-wide state. Serialize both Agent and direct plots.
 _FIGURE_LOCK = Lock()
 
-SUPPORTED_RAW = {'.edf','.bdf','.set','.vhdr','.fif','.cnt','.npy','.npz','.mat'}
+SUPPORTED_RAW = {'.edf','.bdf','.set','.vhdr','.fif','.cnt','.npy','.npz','.mat','.raw'}
 
 def _npz_channels(z, shape, override=None):
     """Resolve the same continuous layout as load_raw and window names as read_npz."""
@@ -181,10 +181,12 @@ class EEGTools:
                             'duration_seconds':round(shape[0]*shape[2]/sfreq,2)}
         from eeg_universal import load_raw
         raw = load_raw(path, input_sfreq=args.input_sfreq, input_channels=args.input_channels,
-                       mat_unit=args.mat_unit)
+                       mat_unit=args.mat_unit, preload=False)
         try:
             return {'source':str(path),'kind':'continuous','channels':list(raw.ch_names),
                     'shape':[len(raw.ch_names),int(raw.n_times)],
+                    'n_eeg_channels':raw.get_channel_types().count('eeg'),
+                    **({'unit_assumed':raw._eeg_unit_assumed} if hasattr(raw,'_eeg_unit_assumed') else {}),
                     'channels_assumed':bool(getattr(raw,'_eeg_channels_assumed',False)),
                     'n_channels':len(raw.ch_names),'sfreq':float(raw.info['sfreq']),
                     'duration_seconds':round(raw.n_times/float(raw.info['sfreq']),3),
@@ -234,7 +236,8 @@ class EEGTools:
                        channel_count=args.target_count, interpolate_missing=args.interpolate_missing,
                        use_ica=args.use_ica, ica_mode=args.ica_mode,
                        online_reference=tuple(args.online_reference or ()), min_keep_fraction=args.min_keep_fraction)
-        raw = load_raw(src,input_sfreq=args.input_sfreq,input_channels=args.input_channels,mat_unit=args.mat_unit)
+        raw = load_raw(src,input_sfreq=args.input_sfreq,input_channels=args.input_channels,
+                       mat_unit=args.mat_unit,preload=False)
         try:
             if args.eog_channels:
                 raw.set_channel_types({ch: 'eog' for ch in args.eog_channels}, verbose='ERROR')
@@ -244,6 +247,9 @@ class EEGTools:
                 event_path=self._resolve(args.events_tsv,output_allowed=False,suffix={'.tsv'}) if args.events_tsv else None
                 blocks=load_blocks(event_path,raw,cfg.default_label)
             arrays,meta = preprocess_raw(raw,cfg,event_blocks=blocks,montage=args.montage,source_map=args.source_map)
+            if getattr(raw, '_eeg_unit_assumed', False):
+                meta['input_unit_assumed'] = True
+                meta['unit_note'] = 'EGI calibration missing. Verify the assumed scale of 1 µV per count.'
             # Paired QC uses the original recording, never the already filtered
             # signal; the retained output windows define matching time intervals.
             from .quality_reports import paired_quality_report
@@ -337,6 +343,7 @@ class EEGTools:
 
     def assess_eeg_quality(self,args:QcArgs):
         src=self._resolve(args.source,suffix=SUPPORTED_RAW)
+        excluded=[]
         from .qc import assess_windows
         if src.suffix.lower()=='.npz':
             with np.load(src,allow_pickle=False) as z:
@@ -360,12 +367,16 @@ class EEGTools:
         else:
             from eeg_universal import load_raw
             raw=load_raw(src, input_sfreq=args.input_sfreq, input_channels=args.input_channels,
-                         mat_unit=args.mat_unit)
+                         mat_unit=args.mat_unit, preload=False)
             try:
-                sfreq=float(raw.info['sfreq']);names=list(raw.ch_names)
+                sfreq=float(raw.info['sfreq'])
+                names=[n for n,t in zip(raw.ch_names,raw.get_channel_types()) if t=='eeg']
+                excluded=[n for n in raw.ch_names if n not in names]
+                if not names:
+                    raise ValueError('No EEG channels were identified in source')
                 assumed=bool(getattr(raw,'_eeg_channels_assumed',False))
                 samples=min(raw.n_times,int(sfreq*args.max_raw_seconds))
-                data=raw.get_data(start=0,stop=samples)[None,:,:]
+                data=raw.get_data(picks=names,start=0,stop=samples)[None,:,:]
                 unit='V'
             finally:raw.close()
         result=assess_windows(data,sfreq,unit=unit,flat_uv=args.flat_uv,
@@ -373,6 +384,7 @@ class EEGTools:
         for c in result['channels']:c['name']=names[c['index']]
         result['flagged_channels']=[names[i] for i in result['flagged_channel_indices']]
         result['channels_assumed']=assumed
+        result['excluded_auxiliary']=excluded
         result['source']=str(src)
         return result
 
