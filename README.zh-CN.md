@@ -4,7 +4,7 @@
 
 EEG-Agent Core 是一个可独立使用的脑电科研处理库，提供原始 EEG 预处理、质量检查、频谱分析、功能连接、手工特征和可视化报告，并可通过 LangGraph 接入大模型组织分析流程。
 
-当前版本：**0.4.1**。需要 **Python 3.11 或更新版本**，采用 MIT 许可证。
+当前版本为 **0.4.2**。需要 **Python 3.11 或更新版本**，采用 MIT 许可证。
 
 科学工具可以直接从 Python 调用，不需要大模型。项目不包含 Web 应用、聊天终端、vLLM 服务或模型权重；交互界面由独立的 EEG-Agent-UI 项目提供。分析结果用于科研描述，不构成临床诊断。
 
@@ -16,6 +16,7 @@ EEG-Agent Core 是一个可独立使用的脑电科研处理库，提供原始 E
 | [工作台数值预览与记录比较](docs/preview.zh-CN.md) | 按窗读取信号、核对单位与电极来源、比较频带功率、PSD 散度和 Pearson 连接 |
 | [目录批处理与数据集配置](docs/batch-and-datasets.zh-CN.md) | 预检并确认输入、重试和查阅历史批次、配置数据根目录与 TDBRAIN 索引 |
 | [中文可视化指南](docs/visualization.zh-CN.md) | `eeg_visualization.py`、17 种图、参数、报告与结果解读 |
+| [信号变换与结果对比](docs/transforms.zh-CN.md) | 直接读取原始片段或选定窗口，执行 11 种变换，导出系数、核对参数、用 Agent 计算差值 |
 | [手工特征说明](docs/README_FEATURES.md) | 特征定义、单位和频段设置，英文 |
 | [运行时接口](docs/README_RUNTIME.md) | 流式事件、审批和恢复，英文 |
 | [0.4.0 扩展](docs/README_V040.md) | 批处理、连接分析、缓存和执行策略，英文 |
@@ -61,7 +62,7 @@ flowchart TD
     Graph --> Tools[EEGTools 工具注册与参数校验]
     Host --> Tools
     Tools --> Universal[eeg_universal 通用预处理]
-    Tools --> Analysis[频谱 / 连接 / 特征 / 质控 / 可视化]
+    Tools --> Analysis[信号变换 / 对比 / 频谱 / 连接 / 特征 / 质控 / 可视化]
     Universal --> NPZ[窗口化 NPZ 数据]
     Legacy[四个数据集专用脚本] --> NPZ
     NPZ --> Analysis
@@ -84,6 +85,11 @@ EEG-Agent-Core/
 │   ├── model.py                 # 模型客户端适配
 │   ├── execution.py             # 计划解析与步骤执行
 │   ├── workflow_support.py      # 依赖调度与允许并行的步骤
+│   ├── transforms.py            # 原始片段读取、单位核对和变换产物
+│   ├── transform_catalog.py      # 工作台和工具共用的变换参数
+│   ├── transform_spectral.py     # 傅里叶与小波分析
+│   ├── transform_emd.py          # 模态分解与 Hilbert 谱
+│   ├── transform_compare.py      # 对照条件检查和数值差异
 │   ├── features.py              # 手工特征提取
 │   ├── connectivity.py          # 六种功能连接估计
 │   ├── qc.py                    # EEG 质量检查

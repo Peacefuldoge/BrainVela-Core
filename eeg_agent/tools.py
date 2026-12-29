@@ -24,6 +24,7 @@ from .reproducibility import (
 )
 from .schema import (
     BatchArgs,
+    CompareTransformsArgs,
     ConnectivityArgs,
     FeatureArgs,
     InspectArgs,
@@ -35,6 +36,7 @@ from .schema import (
     QualityReportArgs,
     SpectrumArgs,
     StrictModel,
+    TransformArgs,
     VisualizeArgs,
 )
 from .science import review_preprocessing
@@ -81,6 +83,17 @@ class EEGTools:
             'inspect_eeg': ToolSpec('inspect_eeg','Inspect EEG format, channels, sampling rate, duration and annotations.',InspectArgs,self.inspect_eeg),
             'preprocess_eeg': ToolSpec('preprocess_eeg','Preprocess continuous EEG, export windows and FC to new NPZ; never overwrite source.',PreprocessArgs,self.preprocess_eeg),
             'analyze_spectrum': ToolSpec('analyze_spectrum','Compute Welch PSD and aggregated EEG bandpower of processed NPZ.',SpectrumArgs,self.analyze_spectrum),
+            'transform_eeg': ToolSpec(
+                'transform_eeg',
+                'Transform a channel of a raw continuous recording or windowed NPZ directly. '
+                'Choose fft, stft, cwt, morlet, dwt, wpd, emd, eemd, ceemdan, hilbert, or hht. '
+                'For *_still.txt use start_sample/sample_count and normalized frequency. '
+                'Returns metrics and paths to coefficient NPZ, CSV and JSON. Use one call per channel and method.',
+                TransformArgs, self.transform_eeg),
+            'compare_transforms': ToolSpec(
+                'compare_transforms', 'Compare two transform_eeg results by transform_ref. '
+                'Provide left and right. Delta is right minus left for matching conditions.',
+                CompareTransformsArgs, self.compare_transforms),
             'analyze_connectivity': ToolSpec('analyze_connectivity','Compute and summarize channel functional connectivity (pearson, coh, imcoh, plv, pli, wpli) of processed NPZ.',ConnectivityArgs,self.analyze_connectivity),
             'extract_features': ToolSpec('extract_features',
                 'Extract handcrafted per-window/channel EEG features: Gaussian differential entropy (raw and per band), Welch absolute/relative/log bandpower, Hjorth parameters, spectral entropy, RMS, line length and more; export CSV/NPZ.',
@@ -292,6 +305,14 @@ class EEGTools:
                 **qc_files,'qc_comparison_status':qc_comparison['status'],
                 'qc_paired_windows':qc_comparison['paired_windows'],
                 'output_metadata_json':str(metadata_path)}
+
+    def transform_eeg(self, args: TransformArgs):
+        from .transforms import run_transform
+        return run_transform(self, args)
+
+    def compare_transforms(self, args: CompareTransformsArgs):
+        from .transform_compare import compare_transforms
+        return compare_transforms(self.output_root, args.left, args.right)
 
     def analyze_spectrum(self,args:SpectrumArgs):
         src=self._resolve(args.source,suffix={'.npz'})

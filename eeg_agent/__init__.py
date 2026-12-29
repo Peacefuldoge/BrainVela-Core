@@ -2,11 +2,23 @@
 
 EEGTools requires scientific dependencies; AgentGraphs is only loaded when used.
 """
-__version__ = "0.4.1"
+__version__ = "0.4.2"
 __all__ = ["EEGSession", "STRATEGIES", "EEGTools", "SUPPORTED_RAW", "AgentGraphs", "build_agent", "channel_config_path", "extract_handcrafted_features", "DEFAULT_BANDS", "FeatureMatrix", "SessionStore", "compute_connectivity", "assess_windows", "review_preprocessing", "preprocess_dataset", "paired_quality_report", "validate_output_metadata", "output_metadata_schema_path", "RAGClient", "RagRetrieveArgs", "register_rag_tool"]
 
 
+__all__ += ["transform_signal", "transform_info", "get_transform_catalog", "compare_transforms"]
+
+
 def __getattr__(name):
+    if name in {"transform_signal", "transform_info"}:
+        from . import transforms
+        return getattr(transforms, name)
+    if name == "get_transform_catalog":
+        from .transform_catalog import transform_catalog
+        return transform_catalog
+    if name == "compare_transforms":
+        from .transform_compare import compare_transforms
+        return compare_transforms
     if name in {"paired_quality_report", "validate_output_metadata"}:
         from . import quality_reports
         return getattr(quality_reports, name)

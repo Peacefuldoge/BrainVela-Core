@@ -11,6 +11,122 @@ class InspectArgs(StrictModel):
     input_channels: list[str] | None = None
     mat_unit: Literal['V', 'mV', 'uV'] = 'uV'
 
+
+class TransformArgs(InspectArgs):
+    """A finite single-channel interval. Method controls are validated against the UI catalog."""
+
+    mat_unit: Literal["V", "mV", "uV"] | None = None
+    method: Literal[
+        "fft", "stft", "cwt", "morlet", "dwt", "wpd", "emd", "eemd", "ceemdan", "hilbert", "hht"
+    ] = "fft"
+    channel: str | None = Field(
+        None,
+        min_length=1,
+        max_length=128,
+        description="Exact channel name. Defaults to first EEG channel.",
+    )
+    window: int = Field(
+        0, ge=0, strict=True, description="Zero-based NPZ window. Use 0 for continuous recordings."
+    )
+    start_sec: float | None = Field(
+        None,
+        ge=0,
+        strict=True,
+        description="Seconds from start of continuous record or selected NPZ window. Default 0.",
+    )
+    duration_sec: float | None = Field(
+        None,
+        gt=0,
+        strict=True,
+        description="Seconds, default 2. 32..65536 samples, at most 16384 for EMD family and HHT.",
+    )
+    start_sample: int | None = Field(
+        None, ge=0, strict=True, description="Uncalibrated *_still.txt only. Zero-based start."
+    )
+    sample_count: int | None = Field(
+        None,
+        ge=32,
+        le=65536,
+        strict=True,
+        description="Uncalibrated *_still.txt only. Default 1000.",
+    )
+    window_samples: int | None = Field(None, strict=True, description="STFT of counts only.")
+    fmin_cps: float | None = Field(None, strict=True, description="Counts only, cycles/sample.")
+    fmax_cps: float | None = Field(None, strict=True, description="Counts only, cycles/sample.")
+    detrend: Literal["none", "constant", "linear"] | None = None
+    n_fft: int | None = Field(
+        None, strict=True, description="FFT/STFT points. 0 selects segment length."
+    )
+    window_type: Literal["boxcar", "hann", "hamming"] | None = None
+    window_seconds: float | None = Field(None, strict=True, description="STFT only, default 0.5 s.")
+    overlap: float | None = Field(None, strict=True, description="STFT fractional overlap 0..0.95.")
+    fmin_hz: float | None = Field(None, strict=True, description="CWT/Morlet only.")
+    fmax_hz: float | None = Field(
+        None, strict=True, description="STFT/CWT/Morlet only. 0 selects automatically."
+    )
+    n_freqs: int | None = Field(
+        None, strict=True, description="CWT/Morlet linear frequency grid, 4..128."
+    )
+    cycles: float | None = Field(None, strict=True, description="Morlet cycles, 2..20.")
+    wavelet: (
+        Literal["haar", "db2", "db4", "sym4", "coif1", "cmor1.0-1.0", "cmor1.5-1.0", "cmor2.0-1.0"]
+        | None
+    ) = Field(None, description="cmor for CWT, other wavelets for DWT/WPD.")
+    level: int | None = Field(
+        None, strict=True, description="DWT/WPD depth, 0 auto, 1..8 explicit."
+    )
+    mode: Literal["periodization", "symmetric"] | None = None
+    node_index: int | None = Field(
+        None, strict=True, description="WPD frequency-ordered leaf index, -1 auto."
+    )
+    max_imfs: int | None = Field(None, strict=True, description="1..8, EMD/EEMD/CEEMDAN/HHT.")
+    max_siftings: int | None = Field(None, strict=True, description="5..200 per IMF.")
+    trials: int | None = Field(None, strict=True, description="Ensembles only. 2..64.")
+    seed: int | None = Field(None, strict=True)
+    noise_ratio: float | None = Field(None, strict=True, description="Ensembles only. (0,1].")
+    min_amplitude_ratio: float | None = Field(None, strict=True, description="Hilbert/HHT. 0..0.5.")
+    frequency_bins: int | None = Field(None, strict=True, description="Hilbert/HHT. 8..256.")
+    decomposition: Literal["emd", "eemd", "ceemdan"] | None = Field(None, description="HHT only.")
+
+    @model_validator(mode="after")
+    def validate_controls(self):
+        from .counts import supported
+        from .transform_catalog import options_for
+
+        sample_domain = supported(self.source)
+        if sample_domain:
+            if (
+                self.window
+                or self.input_channels is not None
+                or self.input_sfreq is not None
+                or self.start_sec is not None
+                or self.duration_sec is not None
+                or self.mat_unit is not None
+            ):
+                raise ValueError(
+                    "未标定计数仅支持 start_sample 和 sample_count，不能指定采样率、秒数或电压单位"
+                )
+            self.start_sample = self.start_sample or 0
+            self.sample_count = self.sample_count or 1000
+        else:
+            if self.start_sample is not None or self.sample_count is not None:
+                raise ValueError("电压信号请使用 start_sec 和 duration_sec")
+            self.start_sec = self.start_sec or 0.0
+            self.duration_sec = self.duration_sec or 2.0
+            self.mat_unit = self.mat_unit or "uV"
+        self.detrend = self.detrend or ("constant" if sample_domain else "none")
+        for name, value in options_for(
+            self.method, vars(self), sample_domain=sample_domain
+        ).items():
+            setattr(self, name, value)
+        return self
+
+
+class CompareTransformsArgs(StrictModel):
+    left: str = Field(description="First transform_ref, e.g. $E1.transform_ref")
+    right: str = Field(description="Second transform_ref, e.g. $E2.transform_ref")
+
+
 class PreprocessArgs(StrictModel):
     source: str
     target_sfreq: float = Field(default=250.0, gt=50, le=4096)
@@ -118,7 +234,7 @@ class RagRetrieveArgs(StrictModel):
             raise ValueError('year_from must be less than or equal to year_to')
         return self
 
-BUILTIN_TOOL_NAMES = frozenset({'inspect_eeg','preprocess_eeg','analyze_spectrum',
+BUILTIN_TOOL_NAMES = frozenset({'inspect_eeg','preprocess_eeg','analyze_spectrum','transform_eeg','compare_transforms',
     'analyze_connectivity','visualize_eeg','extract_features','assess_eeg_quality',
     'propose_preprocessing','validate_eeg','batch_preprocess',
     'compare_eeg_quality','inspect_output_metadata'})

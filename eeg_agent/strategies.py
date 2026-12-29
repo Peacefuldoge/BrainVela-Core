@@ -142,6 +142,12 @@ class AgentGraphs:
 
     def _qc_preflight(self,s):
         try:
+            from .counts import supported
+            if supported(s['input_path']):
+                from .transforms import transform_info
+                info = transform_info(self.tools, s['input_path'])
+                return {'qc_summary': {'status': 'uncalibrated', **info,
+                                       'note': 'Use transform_eeg with start_sample/sample_count only. No physical units.'}}
             qc=self.tools.invoke('assess_eeg_quality',{'source':s['input_path'],'max_windows':16,
                                  'max_raw_seconds':20,**(s.get('input_settings') or {})})
             return {'qc_summary':qc}

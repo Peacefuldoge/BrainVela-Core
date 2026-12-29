@@ -375,7 +375,7 @@ def _continuous(info, window, raw=None):
     )
 
 
-def _raw_preview(path, raw, window, limit, *, mat_unit=None):
+def _raw_info(path, raw, limit, *, mat_unit=None):
     """Select physical EEG channels after validating multi-file sources in _resolve."""
     import mne
 
@@ -431,6 +431,11 @@ def _raw_preview(path, raw, window, limit, *, mat_unit=None):
         "has_fc": False,
         "warnings": warnings,
     }
+    return info
+
+
+def _raw_preview(path, raw, window, limit, *, mat_unit=None):
+    info = _raw_info(path, raw, limit, mat_unit=mat_unit)
     return _continuous(info, window, raw), info
 
 

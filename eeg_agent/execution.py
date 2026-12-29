@@ -44,8 +44,8 @@ def bound_arguments(tools, name, arguments, state):
     settings = state.get("input_settings")
     if settings and args.get("source")==state.get("input_path") and name in tools.registry:
         for key,value in settings.items():
-            if key in tools.registry[name].args.model_fields:
-                args.setdefault(key,value)
+            if key in tools.registry[name].args.model_fields and args.get(key) is None:
+                args[key] = value
     return args
 
 
@@ -53,7 +53,7 @@ def tool_arguments(tools: EEGTools, name: str, values: dict) -> dict:
     """Use the same defaults in tool calls and persisted traces, including batch settings."""
     if not isinstance(tools, EEGTools) or name not in tools.registry:
         return values
-    parsed = tools.registry[name].args.model_validate(values).model_dump(mode="json")
+    parsed = tools.registry[name].args.model_validate(values).model_dump(mode="json", exclude_none=name == "transform_eeg")
     if name == "batch_preprocess":
         from .schema import PreprocessArgs
         if "source" in parsed["preprocessing"]:

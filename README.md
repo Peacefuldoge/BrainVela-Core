@@ -1,6 +1,6 @@
 [中文项目说明](README.zh-CN.md) · [中文可视化指南](docs/visualization.zh-CN.md)
 
-# EEG-Agent Core (v0.4.1)
+# EEG-Agent Core (v0.4.2)
 
 UI-agnostic EEG scientific processing tools with **optional** LangGraph execution strategies (`plan-execute`, `react`, `rewoo`), persistent sessions/checkpoints, HITL approval, paired QC reports, standardized metadata sidecars, and optional **`EEG-Agent-RAG`** literature/guideline retrieval.
 
@@ -11,6 +11,7 @@ This package remains independent of Chainlit, CLI, vLLM, and downloaded model we
 | Document | Description |
 | --- | --- |
 | [README.zh-CN.md](README.zh-CN.md) | Chinese overview, architecture, API, and usage guide |
+| [Signal transforms](docs/transforms.zh-CN.md) | FFT, STFT, CWT, Morlet, DWT, WPD, EMD, EEMD, CEEMDAN, Hilbert and Hilbert–Huang on raw segments or windows. Includes Agent calls and comparison examples in Chinese. |
 | [Signal previews and recording comparisons](docs/preview.zh-CN.md) | Select windows, verify units and channel origins, and compare spectra and Pearson connectivity (Chinese) |
 | [Batch and dataset guide](docs/batch-and-datasets.zh-CN.md) | Preview inputs, retry files, review archived results, and configure dataset roots and TDBRAIN indices (Chinese) |
 | [docs/README_V040.md](docs/README_V040.md) | v0.4.0 extensions: QC tools, batch preprocessing, 6 connectivity metrics, caching, parallel steps |
