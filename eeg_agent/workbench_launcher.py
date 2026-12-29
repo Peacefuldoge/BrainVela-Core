@@ -12,7 +12,7 @@ from pathlib import Path
 
 from . import __version__
 
-REFS = {"UI": "integration/v043-workbench", "RAG": "v0.4.2"}
+REFS = {"UI": "v0.4.3", "RAG": "v0.4.2"}
 PINS = {
     "UI": "933af16807caa4e576ac831a812a3edbac608522",
     "RAG": "6be8a97f917b235e5d77ba1e877694bf4a43a051",
