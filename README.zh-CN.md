@@ -25,6 +25,30 @@ EEG-Agent Core 是一个可独立使用的脑电科研处理库，提供原始 E
 | [特征变更日志](docs/CHANGELOG_FEATURES.md) | 手工特征提取变更记录 |
 | [迁移说明](docs/MIGRATION.md) | 从 v0.2 单体仓库拆分为 Core + UI |
 
+## 从 Core 一键启动工作台
+
+在可信的 Core 源码目录中运行以下命令。首次使用建议准备 Python 3.11–3.13、Git、pip 和 venv。
+
+```powershell
+python -m eeg_agent
+```
+
+启动器会打开 [本机工作台](http://127.0.0.1:8002)，默认开启本地知识库。已安装新版 Core 后也可用 `eeg-agent-workbench`。按 Ctrl+C 结束。原有的 `import eeg_agent` 和预处理脚本不会触发克隆、安装或启动服务。
+
+1. 优先使用与 Core 并列的 `EEG-Agent-UI` 和 `EEG-Agent-RAG`。从安装包启动时，默认查找 `~/.eeg-agent/0.4.2/`。本地组件和已安装的 Python 包能够通过检查时直接使用。
+2. 缺少组件时从 GitHub 的 `Peacefuldoge` 仓库克隆，固定在 `feat/eeg-transforms-v0.4.2` 的配套提交（UI `55875d9`，RAG `503730d`）。新副本以 detached HEAD 方式检出。不会更新、重置或覆盖已有仓库。已有目录不完整时会停止并提示。
+3. 需要安装时在 Core 源码目录内创建 `.venv-workbench-主版本.次版本`。指定组件目录或使用已安装的 Core 时，该环境位于组件目录内。环境可读取当前 Python 的已有依赖。pip 将安装 Core 的 agent 依赖、UI 的 web 依赖及启用的 RAG。首次运行可能需要访问 GitHub 和 Python 包源，不会下载大模型权重。
+
+| 命令 | 用途 |
+| --- | --- |
+| `python -m eeg_agent --setup-only` | 仅准备并检测运行环境 |
+| `python -m eeg_agent --offline` | 禁止启动器克隆和安装，仍可使用本地知识库 |
+| `python -m eeg_agent --no-rag` | 只启动 UI，跳过本地 RAG |
+| `python -m eeg_agent --components-dir "D:\EEG Apps"` | 指定两个源码仓库的父目录，缺失时克隆到此目录 |
+| `python -m eeg_agent --headless --port 8012` | 指定端口并关闭自动打开浏览器 |
+
+启动前可设置绝对路径 `EEG_DATA_ROOT` 和 `EEG_OUTPUT_ROOT`。从源码启动时工作目录为 UI 仓库。离线选项仅限制组件准备过程，外部模型与远程检索服务仍由各自设置控制。
+
 ## 安装
 
 在仓库根目录、已选定的 Python 环境中执行以下命令。Windows、Linux 和 WSL 均使用当前环境对应的 Python；若使用 Conda，请先激活目标环境。

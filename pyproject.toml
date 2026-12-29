@@ -15,6 +15,9 @@ dependencies = [
     "PyWavelets>=1.9.0,<2", "EMD-signal>=1.10.16,<2"
 ]
 
+[project.scripts]
+eeg-agent-workbench = "eeg_agent.workbench_launcher:main"
+
 [project.optional-dependencies]
 viz = ["matplotlib>=3.8"]
 connectivity = ["mne-connectivity>=0.7,<1"]

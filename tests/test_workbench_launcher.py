@@ -1,0 +1,130 @@
+"""Check bootstrapping without network access or mutation of the developer environment."""
+
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+from eeg_agent import workbench_launcher as wb
+
+
+def repo(root, name):
+    path = root / f"EEG-Agent-{name}"
+    entry = path / wb.ENTRIES[name]
+    entry.parent.mkdir(parents=True)
+    entry.write_text("# local changes", encoding="utf8")
+    (path / "pyproject.toml").write_text(
+        f'[project]\nname="eeg-agent-{name.lower()}"\n', encoding="utf8"
+    )
+    return path
+
+
+@pytest.fixture
+def calls(monkeypatch, tmp_path):
+    log = []
+    monkeypatch.setattr(wb, "_checkout", lambda: tmp_path / "EEG-Agent-Core")
+
+    def run(cmd, **kw):
+        log.append((cmd, kw))
+        if cmd[1] == "clone":
+            stage = Path(cmd[-1])
+            name = stage.name.split("-")[-1]
+            assert cmd[-2] == f"https://github.com/Peacefuldoge/EEG-Agent-{name}.git"
+            assert "core.longpaths=true" in cmd and wb.BRANCH in cmd
+            repo(stage.parent, name)
+        if cmd[1:3] == ["-m", "venv"]:
+            folder = Path(cmd[-1])
+            folder.mkdir(parents=True)
+            (folder / "pyvenv.cfg").touch()
+            python = folder / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
+            python.parent.mkdir()
+            python.touch()
+        return subprocess.CompletedProcess(cmd, 0, stderr="")
+
+    monkeypatch.setattr(wb.subprocess, "run", run)
+    return log
+
+
+@pytest.mark.parametrize("existing", [None, "UI", "RAG"])
+def test_clone_only_missing_and_use_pinned_commits(tmp_path, calls, existing):
+    root = tmp_path / "with spaces"
+    if existing:
+        repo(root, existing)
+    args = ["--components-dir", str(root)]
+    assert wb.main([*args, "--setup-only"]) == 0
+    commands = [cmd for cmd, _ in calls]
+    missing = [name for name in wb.PINS if name != existing]
+    assert [Path(cmd[-1]).name for cmd in commands if cmd[1] == "clone"] == [
+        "EEG-Agent-" + n for n in missing
+    ]
+    assert [cmd[-1] for cmd in commands if "checkout" in cmd] == [wb.PINS[n] for n in missing]
+    assert len([cmd for cmd in commands if "--quiet" in cmd]) == len(missing)
+    (pip,) = [cmd for cmd in commands if "pip" in cmd]
+    assert pip[0] != sys.executable and "[web]" in pip[-2] and "[agent]" in pip[-3]
+    assert not any("eeg_agent_ui.web_launcher" in cmd for cmd in commands)
+    calls.clear()
+    assert wb.main([*args, "--offline", "--headless", "--port", "8192"]) == 0
+    assert len(calls) == 2
+    cmd, kw = calls[-1]
+    assert cmd[0] == pip[0] and "--headless" in cmd and "--local-rag" in cmd and "8192" in cmd
+    assert kw["cwd"] == root / "EEG-Agent-UI"
+    assert str(root / "EEG-Agent-RAG" / "src") in kw["env"]["PYTHONPATH"]
+    for name in wb.PINS:
+        assert (root / f"EEG-Agent-{name}" / wb.ENTRIES[name]).read_text() == "# local changes"
+
+
+def test_offline_and_invalid_existing_folder_do_not_write(tmp_path, calls):
+    args = ["--components-dir", str(tmp_path)]
+    assert wb.main([*args, "--offline"]) == 1
+    assert not calls and not list(tmp_path.iterdir())
+    broken = tmp_path / "EEG-Agent-UI"
+    broken.mkdir()
+    user_file = broken / "notes"
+    user_file.write_text("keep")
+    assert wb.main(args) == 1
+    assert not calls and user_file.read_text() == "keep"
+
+
+def test_ui_only_with_no_rag_and_existing_wheels(tmp_path, calls):
+    repo(tmp_path, "UI")
+    assert wb.main(["--components-dir", str(tmp_path), "--no-rag"]) == 0
+    assert len(calls) == 2 and "--local-rag" not in calls[-1][0]
+    assert "EEG-Agent-RAG" not in calls[-1][1]["env"]["PYTHONPATH"]
+    calls.clear()
+    assert wb.main(["--offline", "--setup-only"]) == 0
+    assert len(calls) == 1 and "-c" in calls[0][0]
+
+
+def test_incomplete_checkout_never_published(tmp_path, calls, monkeypatch):
+    delegate = wb.subprocess.run
+
+    def fail(cmd, **kw):
+        if "--quiet" in cmd:
+            raise subprocess.CalledProcessError(1, cmd)
+        return delegate(cmd, **kw)
+
+    monkeypatch.setattr(wb.subprocess, "run", fail)
+    assert wb.main(["--components-dir", str(tmp_path)]) == 1
+    assert not list(tmp_path.iterdir())
+
+
+def test_failed_install_retried_without_reclone(tmp_path, calls, monkeypatch):
+    delegate = wb.subprocess.run
+
+    def fail(cmd, **kw):
+        if "pip" in cmd:
+            raise subprocess.CalledProcessError(1, cmd)
+        return delegate(cmd, **kw)
+
+    args = ["--components-dir", str(tmp_path), "--setup-only"]
+    monkeypatch.setattr(wb.subprocess, "run", fail)
+    assert wb.main(args) == 1
+    calls.clear()
+    monkeypatch.setattr(wb.subprocess, "run", delegate)
+    assert wb.main([*args, "--offline"]) == 1
+    assert not calls
+    assert wb.main(args) == 0
+    assert "pip" in calls[0][0] and not any(cmd[0] == "git" for cmd, _ in calls)
+    assert not list(tmp_path.glob("*/.install-pending"))
