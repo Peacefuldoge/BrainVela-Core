@@ -12,9 +12,9 @@ from pathlib import Path
 
 from . import __version__
 
-REFS = {"UI": "v0.4.3", "RAG": "v0.4.2"}
+REFS = {"UI": "v0.4.4", "RAG": "v0.4.2"}
 PINS = {
-    "UI": "933af16807caa4e576ac831a812a3edbac608522",
+    "UI": "1e52cd7bb99f05aaff0aa52e2185228f66ecd5e7",
     "RAG": "6be8a97f917b235e5d77ba1e877694bf4a43a051",
 }
 ENTRIES = {"UI": "eeg_agent_ui/web_launcher.py", "RAG": "src/eeg_agent_rag/workbench.py"}
