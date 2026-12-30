@@ -1,6 +1,6 @@
 # BrainVela 0.5 migration
 
-Pair Core and Studio v0.5.1 with Knowledge v0.5.0. For a new installation, [start from Core](../README.md) and let its launcher clone matching components. For an editable installation, activate a clean Python 3.11–3.13 environment in the parent directory and run the following commands.
+Pair Core v0.5.1 and Studio v0.5.2 with Knowledge v0.5.0. For a new installation, [start from Core](../README.md) and let its launcher clone matching components. For an editable installation, activate a clean Python 3.11–3.13 environment in the parent directory and run the following commands.
 
 ```bash
 git clone https://github.com/Peacefuldoge/BrainVela-Core.git
