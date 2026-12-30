@@ -6,7 +6,7 @@
 
 **Core** · [Studio](https://github.com/Peacefuldoge/BrainVela-Studio) · [Knowledge](https://github.com/Peacefuldoge/BrainVela-Knowledge) · [视觉规范与下载](docs/brand/README.md)
 
-[English](README.md) | [可视化使用指南](docs/visualization.zh-CN.md)
+[English](README.en.md) | [可视化使用指南](docs/visualization.zh-CN.md)
 
 BrainVela Core 是一个可独立使用的脑电科研处理库，提供原始 EEG 预处理、质量检查、频谱分析、功能连接、手工特征和可视化报告，并可通过 LangGraph 接入大模型组织分析流程。
 
