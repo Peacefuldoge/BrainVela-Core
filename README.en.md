@@ -1,4 +1,4 @@
-![BrainVela Core — Read the signal. Trace the evidence.](docs/brand/banner.svg)
+![BrainVela Core — Read the signal. Trace the evidence.](docs/brand/brainvela-core.svg)
 
 # BrainVela Core (v0.5.1)
 

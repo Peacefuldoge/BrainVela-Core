@@ -28,6 +28,6 @@
 
 ## 仓库页头
 
-[Core](banner.svg) · [Studio](https://github.com/Peacefuldoge/BrainVela-Studio/blob/main/docs/brand/banner.svg) · [Knowledge](https://github.com/Peacefuldoge/BrainVela-Knowledge/blob/main/docs/brand/banner.svg)
+[Core](brainvela-core.svg) · [Studio](https://github.com/Peacefuldoge/BrainVela-Studio/blob/main/docs/brand/banner.svg) · [Knowledge](https://github.com/Peacefuldoge/BrainVela-Knowledge/blob/main/docs/brand/banner.svg)
 
 SVG 使用内嵌路径与系统字体，可直接用于文档。更新通用图标时，同步三个仓库的 `docs/brand/brainvela.svg` 和 Studio 的 `eeg_agent_ui/brainvela.svg`，保留 Studio 专用标题。
