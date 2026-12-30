@@ -239,7 +239,7 @@ def standardized_output_metadata(*, source:Path, output:Path, arrays:dict, proce
                    'interpretation':'Descriptive QC on retained matched windows, not an unbiased estimate of input quality'},
         'provenance':{'path':str(artifact_provenance),'environment':environment_info()},
         'integrity':{'source_sha256':sha256_file(source),'output_sha256':sha256_file(output)},
-        'metadata_standard':'EEG-Agent schema; not BIDS sidecar or NWB format',
+        'metadata_standard':'BrainVela schema; not BIDS sidecar or NWB format',
     }
 
 

@@ -1,12 +1,12 @@
-# EEG-Agent Core 中文说明
+# BrainVela Core 中文说明
 
 [English](README.md) | [可视化使用指南](docs/visualization.zh-CN.md)
 
-EEG-Agent Core 是一个可独立使用的脑电科研处理库，提供原始 EEG 预处理、质量检查、频谱分析、功能连接、手工特征和可视化报告，并可通过 LangGraph 接入大模型组织分析流程。
+BrainVela Core 是一个可独立使用的脑电科研处理库，提供原始 EEG 预处理、质量检查、频谱分析、功能连接、手工特征和可视化报告，并可通过 LangGraph 接入大模型组织分析流程。
 
-当前版本为 **0.4.3**。需要 **Python 3.11 或更新版本**，采用 MIT 许可证。
+当前版本为 **0.5.0**。需要 **Python 3.11 或更新版本**，采用 MIT 许可证。
 
-科学工具可以直接从 Python 调用，不需要大模型。项目不包含 Web 应用、聊天终端、vLLM 服务或模型权重；交互界面由独立的 EEG-Agent-UI 项目提供。分析结果用于科研描述，不构成临床诊断。
+科学工具可以直接从 Python 调用，不需要大模型。项目不包含 Web 应用、聊天终端、vLLM 服务或模型权重；交互界面由独立的 BrainVela-Studio 项目提供。分析结果用于科研描述，不构成临床诊断。
 
 ## 文档导航
 
@@ -23,33 +23,37 @@ EEG-Agent Core 是一个可独立使用的脑电科研处理库，提供原始 E
 | [质控与元数据](docs/README_QC_METADATA.md) | 处理前后配对比较及输出元数据，英文 |
 | [信号质量对比](docs/compare_signal_quality.md) | 数据集级跨版本信号质量对比脚本说明 |
 | [特征变更日志](docs/CHANGELOG_FEATURES.md) | 手工特征提取变更记录 |
-| [迁移说明](docs/MIGRATION.md) | 从 v0.2 单体仓库拆分为 Core + UI |
+| [迁移说明](docs/MIGRATION.md) | 从 EEG-Agent 迁移到 BrainVela 并手动安装配套仓库 |
 
 [v043 与 v0.4.2 的差异、兼容性和验证方法](docs/integration-v043.zh-CN.md)
 
 ## 从 Core 一键启动工作台
 
-在可信的 Core 源码目录中运行以下命令。首次使用建议准备 Python 3.11–3.13、Git、pip 和 venv。
+三个仓库的新版均位于 `v0.5.0` 分支，默认分支仍是上一版。首次使用建议准备 Python 3.11–3.13、Git、pip 和 venv。
 
 ```powershell
-python -m eeg_agent
+git clone -b v0.5.0 https://github.com/Peacefuldoge/BrainVela-Core.git
+cd BrainVela-Core
+python -m brainvela
 ```
 
-启动器会打开 [本机工作台](http://127.0.0.1:8002)，默认开启本地知识库。已安装新版 Core 后也可用 `eeg-agent-workbench`。按 Ctrl+C 结束。原有的 `import eeg_agent` 和预处理脚本不会触发克隆、安装或启动服务。
+启动器会打开 [本机工作台](http://127.0.0.1:8002)，默认开启本地知识库。安装 `brainvela-core` 后也可用 `brainvela` 或 `brainvela-workbench`。按 Ctrl+C 结束。原有的 `import eeg_agent` 和预处理脚本不会触发克隆、安装或启动服务。
 
-1. 优先使用与 Core 并列的 `EEG-Agent-UI` 和 `EEG-Agent-RAG`。从安装包启动时，默认查找 `~/.eeg-agent/0.4.3/`。本地组件和已安装的 Python 包能够通过检查时直接使用。
-2. 缺少组件时从 GitHub 的 `Peacefuldoge` 仓库克隆，UI 取自 `v0.4.4` 标签（`1e52cd7`），RAG 保持在 `v0.4.2` 标签（`6be8a97`）。新副本以 detached HEAD 方式检出。不会更新、重置或覆盖已有仓库。已有目录不完整时会停止并提示。
+新版支持 `import brainvela` 和 `import brainvela_core`。兼容旧命令 `python -m eeg_agent`、`eeg-agent-workbench` 和原有 `EEG_*` 配置。同一选项优先读取 `BRAINVELA_*`。旧版 0.4.x 工作树保留原样，已切到新版但仍用旧目录名的组件可以复用。
+
+1. 优先使用与 Core 并列的 `BrainVela-Studio` 和 `BrainVela-Knowledge`。从安装包启动时，默认查找 `~/.brainvela/0.5.0/`。本地组件和已安装的 Python 包能够通过检查时直接使用。
+2. 缺少组件时从 GitHub 的 `Peacefuldoge` 仓库克隆，Studio 与 Knowledge 均使用 `v0.5.0` 分支中由启动器指定的提交。新副本以 detached HEAD 方式检出。不会更新、重置或覆盖已有仓库。已有目录不完整时会停止并提示。
 3. 需要安装时在 Core 源码目录内创建 `.venv-workbench-主版本.次版本`。指定组件目录或使用已安装的 Core 时，该环境位于组件目录内。环境可读取当前 Python 的已有依赖。pip 将安装 Core 的 agent 依赖、UI 的 web 依赖及启用的 RAG。首次运行可能需要访问 GitHub 和 Python 包源，不会下载大模型权重。
 
 | 命令 | 用途 |
 | --- | --- |
-| `python -m eeg_agent --setup-only` | 仅准备并检测运行环境 |
-| `python -m eeg_agent --offline` | 禁止启动器克隆和安装，仍可使用本地知识库 |
-| `python -m eeg_agent --no-rag` | 只启动 UI，跳过本地 RAG |
-| `python -m eeg_agent --components-dir "D:\EEG Apps"` | 指定两个源码仓库的父目录，缺失时克隆到此目录 |
-| `python -m eeg_agent --headless --port 8012` | 指定端口并关闭自动打开浏览器 |
+| `python -m brainvela --setup-only` | 仅准备并检测运行环境 |
+| `python -m brainvela --offline` | 禁止启动器克隆和安装，仍可使用本地知识库 |
+| `python -m brainvela --no-rag` | 只启动 UI，跳过本地 RAG |
+| `python -m brainvela --components-dir "D:\EEG Apps"` | 指定两个源码仓库的父目录，缺失时克隆到此目录 |
+| `python -m brainvela --headless --port 8012` | 指定端口并关闭自动打开浏览器 |
 
-启动前可设置绝对路径 `EEG_DATA_ROOT` 和 `EEG_OUTPUT_ROOT`。从源码启动时工作目录为 UI 仓库。离线选项仅限制组件准备过程，外部模型与远程检索服务仍由各自设置控制。
+启动前可设置绝对路径 `BRAINVELA_DATA_ROOT` 和 `BRAINVELA_OUTPUT_ROOT`。从源码启动时工作目录为 UI 仓库。离线选项仅限制组件准备过程，外部模型与远程检索服务仍由各自设置控制。
 
 ## 安装
 
@@ -99,8 +103,10 @@ flowchart TD
 大模型负责规划工具调用并整理解释；EEG 的滤波、特征和统计值由科学计算代码生成。`EEGTools` 使用注册表和严格参数模型调用预定义函数，不执行模型生成的任意代码。
 
 ```text
-EEG-Agent-Core/
-├── eeg_agent/                   # 核心 Python 包
+BrainVela-Core/
+├── brainvela/                   # 公开接口与启动入口
+├── brainvela_core/              # 与发行包同名的导入别名
+├── eeg_agent/                   # 共享实现及旧版导入路径
 │   ├── __init__.py              # 公共 API，按需加载可选组件
 │   ├── tools.py                 # 科学工具注册、路径检查、调用分发
 │   ├── schema.py                # Pydantic 参数与计划结构（含 RagRetrieveArgs）
@@ -177,7 +183,7 @@ python eeg_universal.py --input-file data/sub01.edf --events-tsv data/sub01_even
 
 `scripts/datasets/` 目录保留了批量预处理 (`preprocess_datasets.py`)、跨版本信号质量对比 (`compare_signal_quality.py`) 以及 `HBN_FINAL.py`、`MODMA_FINAL.py`、`PREDCT_FINAL.py`、`TDBRAIN_FINAL.py` 各数据集的通道、文件结构和事件适配逻辑（`TDBRAIN_FINAL.py` 默认读取 `data/TDBRAIN_MDD_HC.csv`）。它们留在源码仓库中，不作为安装包的通用预处理依赖。
 
-以 `PREDCT_FINAL.py` 为例，它读取 OpenNeuro `ds003478` 的 `.set/.fdt` 及事件 sidecar，重建睁眼 EO 和闭眼 EC 状态块，分别输出 NPZ 和批处理汇总 CSV。当前默认 250 Hz、2 秒窗口和 64 通道，可通过 `EEG_DATASET_ROOT`、`EEG_OUTPUT_DIR`、`EEG_TARGET_SFREQ`、`EEG_WINDOW_SECONDS` 等环境配置调整。部分历史注释仍写 1 秒，应以配置代码和输出元数据为准；运行前也应核对 `OVERWRITE` 等脚本配置。
+以 `PREDCT_FINAL.py` 为例，它读取 OpenNeuro `ds003478` 的 `.set/.fdt` 及事件 sidecar，重建睁眼 EO 和闭眼 EC 状态块，分别输出 NPZ 和批处理汇总 CSV。当前默认 250 Hz、2 秒窗口和 64 通道，可通过 `EEG_DATASET_ROOT`、`BRAINVELA_OUTPUT_DIR`、`BRAINVELA_TARGET_SFREQ`、`BRAINVELA_WINDOW_SECONDS` 等环境配置调整。部分历史注释仍写 1 秒，应以配置代码和输出元数据为准；运行前也应核对 `OVERWRITE` 等脚本配置。
 
 `EEGTools.preprocess_eeg` 调用通用流水线，不会自动调用这些专用脚本，也不会自动继承 PRED+CT 的重复触发码分组规则。
 
@@ -187,7 +193,7 @@ python eeg_universal.py --input-file data/sub01.edf --events-tsv data/sub01_even
 
 ```python
 from pathlib import Path
-from eeg_agent import EEGTools
+from brainvela import EEGTools
 
 data_root = Path("examples/demo_npz").resolve()
 tools = EEGTools(data_root=data_root, output_root="agent_runs")
@@ -212,7 +218,7 @@ print(report["report_html"])
 
 ```python
 from pathlib import Path
-from eeg_agent import EEGTools
+from brainvela import EEGTools
 
 root = Path("data").resolve()
 tools = EEGTools(root, "agent_runs")
@@ -242,7 +248,7 @@ print(result["output_metadata_json"])
 | `visualize_eeg` | 生成图片、JSON 摘要和 HTML 索引 |
 | `compare_eeg_quality` | 读取处理前后配对质控结果 |
 | `inspect_output_metadata` | 读取并验证标准输出元数据 |
-| `lookup_eeg_evidence` | 可选：检索 `EEG-Agent-RAG` 文献与规范证据（需配置 `EEG_RAG_BASE_URL`） |
+| `lookup_eeg_evidence` | 可选：检索 `BrainVela-Knowledge` 文献与规范证据（需配置 `BRAINVELA_RAG_BASE_URL`） |
 
 `analyze_connectivity` 默认使用 SciPy 后端，MNE 后端需安装 `[connectivity]`。绘图模块的 FC 图展示 Pearson 连接，不是六种连接分析结果的通用绘图器。
 
@@ -283,7 +289,7 @@ agent_runs/processed/<任务标识>/
 
 ```python
 from pathlib import Path
-from eeg_agent import EEGSession
+from brainvela import EEGSession
 
 root = Path("examples/demo_npz").resolve()
 session = EEGSession(

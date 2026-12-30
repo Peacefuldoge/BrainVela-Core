@@ -1,4 +1,4 @@
-"""Compare EEG-Agent-Core batch outputs without modifying any source files.
+"""Compare BrainVela Core batch outputs without modifying any source files.
 
 Run python compare_signal_quality.py --help. Only matching retained windows enter
 paired signal metrics. Coverage and retention include records without a match.

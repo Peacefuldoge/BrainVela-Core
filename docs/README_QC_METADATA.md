@@ -7,7 +7,7 @@ Core 0.4.1 introduced paired QC and per-recording sidecars. The current preproce
 Replace the example paths with a continuous recording and its data root. This example selects the current default window length of two seconds and disables ICA.
 
 ```python
-from eeg_agent import EEGTools
+from brainvela import EEGTools
 
 tools = EEGTools(data_root='/mnt/d/EEG', output_root='./agent_runs')
 result = tools.invoke('preprocess_eeg', {
@@ -85,7 +85,7 @@ The preprocessing result and both readers return `artifact_sha256` for the NPZ, 
 2. If a present metadata sidecar or its reports fail validation, `validate_eeg` returns `status="requires_review"` and `output_metadata_status="invalid"`. Without an `output_metadata.json`, generic NPZ validation can still pass. That result alone gives no assurance of paired QC availability.
 3. For missing or mismatched reports, rerun `preprocess_eeg` on the original continuous recording. The cache checks the NPZ, provenance, metadata and three report files against stored digests. Missing or changed artifacts prevent a cache hit. Use `use_cache=False` to request a new computation explicitly. Earlier outputs without the sidecars need a fresh run for paired QC.
 
-The metadata uses EEG-Agent's own schema. BIDS and NWB exports require separate conversion. Paths and subject identifiers can be present in reports, metadata and manifests. Review them before sharing.
+The metadata uses BrainVela's own schema. BIDS and NWB exports require separate conversion. Paths and subject identifiers can be present in reports, metadata and manifests. Review them before sharing.
 
 ## Test locally
 

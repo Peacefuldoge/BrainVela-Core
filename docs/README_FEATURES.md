@@ -1,6 +1,6 @@
-# EEG-Agent Core · Handcrafted EEG Features (v0.3.1)
+# BrainVela Core · Handcrafted EEG Features
 
-Deterministic NumPy/SciPy extraction; **no LangGraph, Qwen, vLLM, or UI required**. Existing `EEG-Agent-UI` 0.3.x remains compatible without modification. The `extract_features` tool is available to ReAct, Plan-and-Execute, and ReWOO through the existing tool registry.
+Deterministic NumPy/SciPy extraction; **no LangGraph, Qwen, vLLM, or UI required**. The `extract_features` tool is available to ReAct, Plan-and-Execute, and ReWOO through the existing tool registry.
 
 ## Features
 
@@ -42,10 +42,9 @@ Welch segment length defaults to 2 seconds but is capped at the window duration;
 
 ## Installation
 
-From the Core source folder, in the independent `eeg_agent` Conda environment:
+From the Core source folder, with the Core environment active:
 
 ```bash
-conda activate eeg_agent
 uv pip install -e . --python "$CONDA_PREFIX/bin/python"
 ```
 
@@ -55,7 +54,7 @@ Only NumPy, SciPy, and existing scientific Core packages are needed for feature 
 
 ```python
 import numpy as np
-from eeg_agent import extract_handcrafted_features
+from brainvela import extract_handcrafted_features
 
 # x: arbitrary windows × channels × samples; example unit is microvolts
 x = np.random.default_rng(7).normal(0, 10, size=(4, 26, 250))
@@ -80,7 +79,7 @@ f = extract_handcrafted_features(
 ## 2. Core Tool API (actual feature extraction + exports)
 
 ```python
-from eeg_agent import EEGTools
+from brainvela import EEGTools
 
 tools = EEGTools(data_root="/mnt/d/EEG", output_root="./agent_runs")
 result = tools.invoke("extract_features", {

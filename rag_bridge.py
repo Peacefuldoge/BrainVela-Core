@@ -1,11 +1,11 @@
-"""Read-only EEG-Agent-RAG HTTP bridge for EEG-Agent-Core v0.4.3.
+"""Read-only BrainVela Knowledge HTTP bridge for BrainVela Core v0.5.0.
 
-No Milvus, embedding or vLLM dependency inside EEG-Agent-Core.  The RAG service
+No Milvus, embedding or vLLM dependency inside BrainVela Core.  The RAG service
 handles index/search/answer; this module exposes evidence as one guarded tool.
 """
 from __future__ import annotations
 
-import os
+from eeg_agent.config import setting
 from typing import Any, Literal
 
 import httpx
@@ -21,8 +21,8 @@ class RAGClient:
         timeout: float = 45.0,
         http_client: httpx.Client | None = None,
     ):
-        self.base_url = (base_url or os.getenv("EEG_RAG_BASE_URL") or "http://127.0.0.1:8010").rstrip("/")
-        self.api_key = api_key if api_key is not None else os.getenv("EEG_RAG_API_KEY", "")
+        self.base_url = (base_url or setting("EEG_RAG_BASE_URL") or "http://127.0.0.1:8010").rstrip("/")
+        self.api_key = api_key if api_key is not None else setting("EEG_RAG_API_KEY", "")
         self._owns_client = http_client is None
         self._http = http_client if http_client is not None else httpx.Client(timeout=timeout)
 

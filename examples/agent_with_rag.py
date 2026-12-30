@@ -1,10 +1,10 @@
 """Usage: uv run python examples/agent_with_rag.py --data-root ... --eeg ..."""
 from __future__ import annotations
 import argparse
-import os
+from brainvela.config import setting
 from pathlib import Path
 from rag_bridge import RAGClient, register_rag_tool
-from eeg_agent import EEGSession
+from brainvela import EEGSession
 
 
 def main():
@@ -17,8 +17,8 @@ def main():
     args = ap.parse_args()
     session = EEGSession(
         data_root=Path(args.data_root), output_root=Path(args.output_root),
-        model=os.getenv('EEG_LLM_MODEL','qwen3-8b'),
-        base_url=os.getenv('EEG_LLM_BASE_URL','http://127.0.0.1:8000/v1'),
+        model=setting('BRAINVELA_LLM_MODEL','qwen3-8b'),
+        base_url=setting('BRAINVELA_LLM_BASE_URL','http://127.0.0.1:8000/v1'),
         strategy=args.strategy, checkpoint=True,
     )
     client = RAGClient()

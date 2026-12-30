@@ -8,8 +8,8 @@
 
 ```python
 from pathlib import Path
-from eeg_agent import EEGTools
-from eeg_agent.batch import preview_batch, preprocess_dataset
+from brainvela import EEGTools
+from brainvela.batch import preview_batch, preprocess_dataset
 
 tools = EEGTools(data_root="./data", output_root="./results")
 request = dict(source_dir="./data/study", preprocessing={"use_ica": False},
@@ -74,7 +74,7 @@ recovered = preprocess_dataset(tools, **approved, retry_failed=True, progress=pr
 
 ## 多数据集脚本
 
-`--data-root` 指向包含 `raw_data/` 的父目录。命令行参数优先于环境变量 `EEG_DATA_ROOT` 和 `EEG_TDBRAIN_INDEX`。省略 `--datasets` 时默认选择全部数据集。只要选中 `TDBRAIN` 或 `TDBRAIN_V3_2`，就需要显式提供索引或设置对应环境变量。只处理其他数据集时不会读取该索引。
+`--data-root` 指向包含 `raw_data/` 的父目录。命令行参数优先于环境变量 `BRAINVELA_DATA_ROOT` 和 `BRAINVELA_TDBRAIN_INDEX`。省略 `--datasets` 时默认选择全部数据集。只要选中 `TDBRAIN` 或 `TDBRAIN_V3_2`，就需要显式提供索引或设置对应环境变量。只处理其他数据集时不会读取该索引。
 
 ```powershell
 python scripts/datasets/preprocess_datasets.py --datasets HBN --data-root ./study --dry-run
@@ -84,8 +84,8 @@ python scripts/datasets/preprocess_datasets.py --datasets TDBRAIN --data-root ./
 也可在当前 PowerShell 进程中配置目录后，核对两版 TDBRAIN 的文件数量。
 
 ```powershell
-$env:EEG_DATA_ROOT = "./study"
-$env:EEG_TDBRAIN_INDEX = "./private/tdbrain.csv"
+$env:BRAINVELA_DATA_ROOT = "./study"
+$env:BRAINVELA_TDBRAIN_INDEX = "./private/tdbrain.csv"
 python scripts/datasets/preprocess_datasets.py --datasets TDBRAIN TDBRAIN_V3_2 --dry-run
 ```
 

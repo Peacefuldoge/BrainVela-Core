@@ -1,6 +1,6 @@
-# EEG-Agent Core v0.3.2 — Streaming, approvals and durable sessions
+# BrainVela Core — Streaming, approvals and durable sessions
 
-This package contains no Web UI, terminal frontend or vLLM server. Existing host applications can install `eeg-agent-core[agent]` and use its Python API directly.
+This package contains no Web UI, terminal frontend or vLLM server. Existing host applications can install `brainvela-core[agent]` and use its Python API directly.
 
 ## What changed
 
@@ -13,17 +13,16 @@ This package contains no Web UI, terminal frontend or vLLM server. Existing host
 ## Installation (in the Agent environment, NOT the vLLM environment)
 
 ```bash
-conda activate eeg_agent
-cd EEG-Agent-Core
+cd BrainVela-Core
 uv pip install -e '.[agent]' --python "$CONDA_PREFIX/bin/python"
 ```
 
-The vLLM inference server remains an independent process at `http://127.0.0.1:8000/v1`. EEG-Agent Core does not install vLLM, CUDA, Chainlit or Qwen model weights.
+The vLLM inference server remains an independent process at `http://127.0.0.1:8000/v1`. BrainVela Core does not install vLLM, CUDA, Chainlit or Qwen model weights.
 
 ## Local Python usage
 
 ```python
-from eeg_agent import EEGSession
+from brainvela import EEGSession
 
 s = EEGSession(
     data_root='/mnt/d/EEG',

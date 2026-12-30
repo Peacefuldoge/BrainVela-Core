@@ -8,7 +8,7 @@
 
 ```python
 import numpy as np
-from eeg_agent.transforms import transform_signal
+from brainvela.transforms import transform_signal
 
 fs = 256
 t = np.arange(1024) / fs

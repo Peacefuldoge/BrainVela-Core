@@ -1,16 +1,26 @@
 [中文项目说明](README.zh-CN.md) · [中文可视化指南](docs/visualization.zh-CN.md)
 
-# EEG-Agent Core (v0.4.3)
+# BrainVela Core (v0.5.0)
 
-UI-agnostic EEG scientific processing tools with **optional** LangGraph execution strategies (`plan-execute`, `react`, `rewoo`), persistent sessions/checkpoints, HITL approval, paired QC reports, standardized metadata sidecars, and optional **`EEG-Agent-RAG`** literature/guideline retrieval.
+UI-agnostic EEG scientific processing tools with **optional** LangGraph execution strategies (`plan-execute`, `react`, `rewoo`), persistent sessions/checkpoints, HITL approval, paired QC reports, standardized metadata sidecars, and optional **`BrainVela-Knowledge`** literature/guideline retrieval.
 
-This package remains independent of Chainlit, CLI, vLLM, and downloaded model weights. Interactive interfaces live in [`EEG-Agent-UI`](https://github.com/Peacefuldoge/EEG-Agent-UI), and hybrid literature/protocol retrieval lives in [`EEG-Agent-RAG`](https://github.com/Peacefuldoge/EEG-Agent-RAG).
+This package remains independent of Chainlit, CLI, vLLM, and downloaded model weights. Interactive interfaces live in [`BrainVela-Studio`](https://github.com/Peacefuldoge/BrainVela-Studio), and hybrid literature/protocol retrieval lives in [`BrainVela-Knowledge`](https://github.com/Peacefuldoge/BrainVela-Knowledge).
 
 ## Launch the workbench from Core
 
-Run `python -m eeg_agent` in the Core checkout, or use `eeg-agent-workbench` after installing this revision. The default local UI at [127.0.0.1:8002](http://127.0.0.1:8002) includes local RAG. Use Python 3.11–3.13 with Git, pip and venv.
+Use the `v0.5.0` branch of each repository for the BrainVela migration. The default branches still target the previous release.
 
-The launcher reuses sibling UI and RAG checkouts or working installed packages. When needed it clones missing repositories from Peacefuldoge on GitHub at pinned commits for UI 0.4.4 (`v0.4.4`, `1e52cd7`) and RAG (`v0.4.2`, `6be8a97`) and installs the workbench in a dedicated virtual environment with access to existing site packages. Existing checkouts stay on their current revisions. Importing Core does not invoke this setup.
+```bash
+git clone -b v0.5.0 https://github.com/Peacefuldoge/BrainVela-Core.git
+cd BrainVela-Core
+python -m brainvela
+```
+
+Run `python -m brainvela` in the Core checkout, or use `brainvela` or `brainvela-workbench` after installing this revision. The default local UI at [127.0.0.1:8002](http://127.0.0.1:8002) includes local RAG. Use Python 3.11–3.13 with Git, pip and venv.
+
+The launcher reuses sibling UI and RAG checkouts or working installed packages. When needed it clones missing repositories from Peacefuldoge on GitHub at pinned commits for BrainVela-Studio and BrainVela-Knowledge from their `v0.5.0` branches and installs the workbench in a dedicated virtual environment with access to existing site packages. Existing checkouts stay on their current revisions. Importing Core does not invoke this setup.
+
+The distribution is `brainvela-core`. Existing `eeg_agent` imports, `python -m eeg_agent` and `eeg-agent-workbench` remain available. Prefer `BRAINVELA_*` variables over the compatible `EEG_*` names. See [migration and manual setup](docs/MIGRATION.md).
 
 Use `--setup-only` to prepare dependencies, `--offline` to forbid cloning and installation, `--no-rag` to skip local RAG, or `--components-dir PATH` to request source checkouts in a specific directory. See [startup details](README.zh-CN.md#从-core-一键启动工作台).
 
@@ -34,8 +44,10 @@ Use `--setup-only` to prepare dependencies, `--offline` to forbid cloning and in
 ## Repository Structure
 
 ```text
-EEG-Agent-Core/
-├── eeg_agent/                   # Main Python package
+BrainVela-Core/
+├── brainvela/                   # Public API and workbench entry point
+├── brainvela_core/              # Distribution-name import alias
+├── eeg_agent/                   # Shared implementation and legacy imports
 │   ├── __init__.py              # Public lazy-loaded API
 │   ├── tools.py                 # 12 allowlisted EEG tools + dynamic register_tool()
 │   ├── schema.py                # Strict Pydantic argument/plan schemas (incl. RagRetrieveArgs)
@@ -77,7 +89,6 @@ EEG-Agent-Core/
 ## Installation
 
 ```bash
-conda activate eeg_agent
 pip install -e .                 # Core scientific tools only (no UI, no LLM, no extra RAG deps)
 pip install -e ".[viz]"          # Add Matplotlib plotting
 pip install -e ".[agent]"        # Add LangGraph, SQLite checkpoints, OpenAI client, Matplotlib
@@ -88,7 +99,7 @@ pip install -e ".[dev]"          # Test & notebook tooling
 ## Quick Start: Scientific Tools (No UI or LLM)
 
 ```python
-from eeg_agent import EEGTools
+from brainvela import EEGTools
 
 tools = EEGTools(data_root="examples/demo_npz", output_root="agent_runs")
 print(tools.invoke("inspect_eeg", {"source": "examples/demo_npz/synthetic_TDBRAIN.npz"}))
@@ -98,17 +109,17 @@ print(tools.invoke("extract_features", {"source": "examples/demo_npz/synthetic_T
 
 Built-in tools: `inspect_eeg`, `assess_eeg_quality`, `propose_preprocessing`, `validate_eeg`, `preprocess_eeg`, `batch_preprocess`, `compare_eeg_quality`, `inspect_output_metadata`, `analyze_spectrum`, `analyze_connectivity` (`pearson`, `coh`, `imcoh`, `plv`, `pli`, `wpli`), `extract_features`, and `visualize_eeg`.
 
-## Optional `EEG-Agent-RAG` Integration
+## Optional `BrainVela-Knowledge` Integration
 
 `eeg_agent/rag.py` uses Python's standard library (`urllib.request`) with zero extra dependencies. Configure environment variables or pass `rag_base_url` / `rag_api_key` to `EEGSession`:
 
 ```bash
-export EEG_RAG_BASE_URL=http://127.0.0.1:8010
-export EEG_RAG_API_KEY=<matches RAG_API_KEY if enabled>
+export BRAINVELA_RAG_BASE_URL=http://127.0.0.1:8010
+export BRAINVELA_RAG_API_KEY=<matches RAG_API_KEY if enabled>
 ```
 
 ```python
-from eeg_agent import EEGSession
+from brainvela import EEGSession
 
 session = EEGSession(
     data_root="examples/demo_npz",
@@ -126,7 +137,7 @@ When enabled, `lookup_eeg_evidence` (`parallel_safe=True`) is automatically regi
 
 ```python
 from langchain_openai import ChatOpenAI
-from eeg_agent import EEGTools, build_agent
+from brainvela import EEGTools, build_agent
 
 model = ChatOpenAI(
     model="qwen3-8b",
@@ -169,6 +180,6 @@ python scripts/compare_strategies.py \
 Built-in 26/64 and HydroCel electrode layout JSONs are packaged inside `eeg_agent/resources/`:
 
 ```python
-from eeg_agent import channel_config_path
+from brainvela import channel_config_path
 print(channel_config_path("standard_26"))
 ```

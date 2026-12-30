@@ -3,8 +3,8 @@ requires = ["setuptools>=69", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "eeg-agent-core"
-version = "0.4.3"
+name = "brainvela-core"
+version = "0.5.0"
 description = "Reusable EEG scientific tools and optional LangGraph ReAct, Plan-Execute, ReWOO adapters; no UI or vLLM dependency"
 readme = "README.md"
 license = "MIT"
@@ -15,7 +15,12 @@ dependencies = [
     "PyWavelets>=1.9.0,<2", "EMD-signal>=1.10.16,<2"
 ]
 
+[project.urls]
+Repository = "https://github.com/Peacefuldoge/BrainVela-Core"
+
 [project.scripts]
+brainvela = "brainvela.workbench_launcher:main"
+brainvela-workbench = "brainvela.workbench_launcher:main"
 eeg-agent-workbench = "eeg_agent.workbench_launcher:main"
 
 [project.optional-dependencies]
@@ -39,7 +44,7 @@ py-modules = ["rag_bridge", "eeg_universal", "eeg_visualization", "channel_layou
 "eeg_agent" = ["resources/*.json"]
 
 [tool.setuptools.packages.find]
-include = ["eeg_agent*"]
+include = ["eeg_agent*", "brainvela", "brainvela_core"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

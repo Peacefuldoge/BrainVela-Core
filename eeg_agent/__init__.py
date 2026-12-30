@@ -1,8 +1,8 @@
-"""EEG-Agent Core public API. Importing it does not start a model or web UI.
+"""BrainVela Core public API. Importing it does not start a model or web UI.
 
 EEGTools requires scientific dependencies; AgentGraphs is only loaded when used.
 """
-__version__ = "0.4.3"
+__version__ = "0.5.0"
 __all__ = ["EEGSession", "STRATEGIES", "EEGTools", "SUPPORTED_RAW", "AgentGraphs", "build_agent", "channel_config_path", "extract_handcrafted_features", "DEFAULT_BANDS", "FeatureMatrix", "SessionStore", "compute_connectivity", "assess_windows", "review_preprocessing", "preprocess_dataset", "paired_quality_report", "validate_output_metadata", "output_metadata_schema_path", "RAGClient", "RagRetrieveArgs", "register_rag_tool"]
 
 
@@ -46,9 +46,12 @@ def __getattr__(name):
     if name in {"extract_handcrafted_features", "DEFAULT_BANDS", "FeatureMatrix"}:
         from . import features
         return getattr(features, name)
-    if name in {"AgentGraphs", "build_agent"}:
-        from . import adapter
-        return getattr(adapter, name)
+    if name == "AgentGraphs":
+        from .strategies import AgentGraphs
+        return AgentGraphs
+    if name == "build_agent":
+        from .adapter import build_agent
+        return build_agent
     if name in {"RAGClient", "register_rag_tool"}:
         from . import rag
         return getattr(rag, name)
@@ -73,7 +76,7 @@ def channel_config_path(name: str):
 
 
 def output_metadata_schema_path():
-    """Bundled JSON Schema for the versioned EEG-Agent recording sidecar."""
+    """Bundled JSON Schema for the versioned BrainVela recording sidecar."""
     from importlib.resources import files
     from pathlib import Path
     return Path(str(files(__name__).joinpath("resources", "output_metadata.schema.json")))

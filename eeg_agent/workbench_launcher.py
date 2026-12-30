@@ -12,12 +12,13 @@ from pathlib import Path
 
 from . import __version__
 
-REFS = {"UI": "v0.4.4", "RAG": "v0.4.2"}
+REPOS = {"UI": "BrainVela-Studio", "RAG": "BrainVela-Knowledge"}
+REFS = {"UI": "v0.5.0", "RAG": "v0.5.0"}
 PINS = {
-    "UI": "1e52cd7bb99f05aaff0aa52e2185228f66ecd5e7",
-    "RAG": "6be8a97f917b235e5d77ba1e877694bf4a43a051",
+    "UI": "45c4595264fc127e00986e1b7d5d1ca96e769caa",
+    "RAG": "c580f17986b60878c4c0e73e6e9f117fb4e0c148",
 }
-ENTRIES = {"UI": "eeg_agent_ui/web_launcher.py", "RAG": "src/eeg_agent_rag/workbench.py"}
+ENTRIES = {"UI": "brainvela_studio/web_launcher.py", "RAG": "src/brainvela_knowledge/workbench.py"}
 
 
 def _checkout():
@@ -33,7 +34,7 @@ def _validate(path, name):
     metadata = path / "pyproject.toml"
     if metadata.is_file() and (path / ENTRIES[name]).is_file():
         project = tomllib.loads(metadata.read_text(encoding="utf-8")).get("project", {})
-        if project.get("name") == "eeg-agent-" + name.lower():
+        if project.get("name") == REPOS[name].lower():
             return
     raise ValueError(
         f"{path} 已存在，但缺少有效的 {name} 项目文件。已保留目录，请检查或另选 --components-dir。"
@@ -41,7 +42,7 @@ def _validate(path, name):
 
 
 def _ensure_repo(parent, name):
-    repo = f"EEG-Agent-{name}"
+    repo = REPOS[name]
     path = parent / repo
     if path.exists() or path.is_symlink():
         _validate(path, name)
@@ -49,7 +50,7 @@ def _ensure_repo(parent, name):
     parent.mkdir(parents=True, exist_ok=True)
     print(f"正在克隆 {repo} 到 {path}", flush=True)
     # Publish only a complete, verified checkout. Never reset a user's working tree.
-    with tempfile.TemporaryDirectory(prefix=".eeg-clone-", dir=parent) as tmp:
+    with tempfile.TemporaryDirectory(prefix=".brainvela-clone-", dir=parent) as tmp:
         stage = Path(tmp) / repo
         url = f"https://github.com/Peacefuldoge/{repo}.git"
         subprocess.run(
@@ -90,7 +91,8 @@ def _environment(core, repos):
 
 def _probe(python, env, rag):
     checks = [
-        "from eeg_agent_ui.compat import check_web_core",
+        "import brainvela_studio.web_launcher",
+        "from brainvela_studio.compat import check_web_core",
         "check_web_core()",
         "import chainlit.cli, matplotlib, pywt, PyEMD, langgraph, langchain_openai",
         "import langgraph.checkpoint.sqlite",
@@ -99,9 +101,9 @@ def _probe(python, env, rag):
         checks.extend(
             [
                 "import uvicorn, fastapi, pydantic_settings",
-                "from eeg_agent_rag.workbench import local_workbench_service, _guides",
-                "from eeg_agent_rag.core.container import build_services",
-                "from eeg_agent_rag.api.app import create_app",
+                "from brainvela_knowledge.workbench import local_workbench_service, _guides",
+                "from brainvela_knowledge.core.container import build_services",
+                "from brainvela_knowledge.api.app import create_app",
                 "if not _guides(): raise RuntimeError('Missing workbench guides')",
             ]
         )
@@ -126,7 +128,7 @@ def _install(python, folder, core, repos):
     pending = folder / ".install-pending"
     pending.touch()
     packages = [
-        f"{core}[agent]" if core else f"eeg-agent-core[agent]=={__version__}",
+        f"{core}[agent]" if core else f"brainvela-core[agent]=={__version__}",
         f"{repos['UI']}[web]",
     ]
     if "RAG" in repos:
@@ -140,7 +142,7 @@ def _install(python, folder, core, repos):
 
 def launch(args):
     core = _checkout()
-    default = core.parent if core else Path.home() / ".eeg-agent" / __version__
+    default = core.parent if core else Path.home() / ".brainvela" / __version__
     parent = (args.components_dir or default).expanduser().resolve()
     rag = not args.no_rag
     if rag and sys.version_info >= (3, 14):
@@ -153,10 +155,16 @@ def launch(args):
     names = ["UI", "RAG"] if rag else ["UI"]
     repos = {}
     for name in names:
-        path = parent / f"EEG-Agent-{name}"
-        if path.exists() or path.is_symlink():
-            _validate(path, name)
-            repos[name] = path
+        path = parent / REPOS[name]
+        if not (path.exists() or path.is_symlink()):
+            # A git pull does not change the local folder name. Reuse migrated
+            # checkouts, leaving unrelated or still-0.4.x projects untouched.
+            old = parent / f"EEG-Agent-{name}"
+            if not (old / ENTRIES[name]).is_file():
+                continue
+            path = old
+        _validate(path, name)
+        repos[name] = path
     env = _environment(core, repos)
     missing = [name for name in names if name not in repos]
     # Explicit component roots request local repositories even if wheels exist.
@@ -182,7 +190,7 @@ def launch(args):
         str(python),
         "-P",
         "-m",
-        "eeg_agent_ui.web_launcher",
+        "brainvela_studio.web_launcher",
         "--host",
         args.host,
         "--port",
@@ -196,9 +204,9 @@ def launch(args):
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(description="启动 EEG 工作台，首次自动克隆并安装缺失的组件。")
+    parser = argparse.ArgumentParser(description="启动 BrainVela Studio 工作台，首次自动克隆并安装缺失的组件。")
     parser.add_argument(
-        "--components-dir", type=Path, help="UI 和 RAG 仓库的父目录，默认与 Core 并列"
+        "--components-dir", type=Path, help="BrainVela-Studio 和 BrainVela-Knowledge 仓库的父目录，默认与 Core 并列"
     )
     parser.add_argument("--offline", action="store_true", help="禁止自动克隆与安装")
     parser.add_argument("--setup-only", action="store_true", help="准备并验证组件后退出")

@@ -1,12 +1,12 @@
 """Shared configurable EEG channel layout for the original four dataset adapters.
 
-Configure with EEG_TARGET_CHANNELS=26|64|native|Fp1,F3,...|@channels.json
-or EEG_TARGET_COUNT=N. No channel is silently synthesized.
+Configure with BRAINVELA_TARGET_CHANNELS=26|64|native|Fp1,F3,...|@channels.json
+or BRAINVELA_TARGET_COUNT=N. EEG_* is accepted for compatibility. No channel is silently synthesized.
 """
 from __future__ import annotations
 
 import json
-import os
+from eeg_agent.config import setting
 from pathlib import Path
 
 import numpy as np
@@ -26,7 +26,7 @@ STANDARD_64 = [
 
 
 def positive_float_env(name: str, default: float) -> float:
-    raw = os.getenv(name)
+    raw = setting(name)
     val = float(raw) if raw is not None else float(default)
     if not np.isfinite(val) or val <= 0:
         raise ValueError(f'{name} must be a positive finite number: {val}')
@@ -34,8 +34,8 @@ def positive_float_env(name: str, default: float) -> float:
 
 
 def target_request() -> str | None:
-    a = os.getenv('EEG_TARGET_CHANNELS')
-    b = os.getenv('EEG_TARGET_COUNT')
+    a = setting('EEG_TARGET_CHANNELS')
+    b = setting('EEG_TARGET_COUNT')
     if a and b:
         raise ValueError('Specify EEG_TARGET_CHANNELS or EEG_TARGET_COUNT, not both')
     return a.strip() if a else b.strip() if b else None
@@ -141,7 +141,7 @@ def hydro_mapping(targets: list[str], original_mapping: dict[str, str]) -> dict[
 
 
 def env_path(name: str, default):
-    value = os.getenv(name)
+    value = setting(name)
     return Path(value).expanduser() if value else default
 
 

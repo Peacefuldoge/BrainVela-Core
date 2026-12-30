@@ -8,7 +8,6 @@ from dataclasses import asdict, dataclass
 from datetime import datetime, timedelta, timezone
 from itertools import groupby, repeat
 import json
-import os
 from pathlib import Path, PureWindowsPath
 import sys
 from tempfile import TemporaryDirectory, mkdtemp
@@ -27,6 +26,7 @@ import HBN_FINAL as hbn
 import MODMA_FINAL as modma
 import PREDCT_FINAL as predct
 import TDBRAIN_FINAL as tdbrain
+from eeg_agent.config import setting
 from channel_layout import STANDARD_26, STANDARD_64
 from eeg_agent.lemon import unpack_lemon
 from eeg_agent.reproducibility import environment_info, json_write_atomic, sha256_file, source_paths
@@ -326,10 +326,10 @@ def run_record(recording: Recording, run: Path, outputs: dict[float, Path], layo
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--data-root', type=Path, default=os.getenv('EEG_DATA_ROOT') or None,
-                        help='Directory containing raw_data/ (or set EEG_DATA_ROOT)')
-    parser.add_argument('--tdbrain-index', type=Path, default=os.getenv('EEG_TDBRAIN_INDEX') or None,
-                        help='CSV for TDBRAIN releases only (or set EEG_TDBRAIN_INDEX)')
+    parser.add_argument('--data-root', type=Path, default=setting('EEG_DATA_ROOT') or None,
+                        help='Directory containing raw_data/ (or set BRAINVELA_DATA_ROOT / EEG_DATA_ROOT)')
+    parser.add_argument('--tdbrain-index', type=Path, default=setting('EEG_TDBRAIN_INDEX') or None,
+                        help='CSV for TDBRAIN releases only (or set BRAINVELA_TDBRAIN_INDEX / EEG_TDBRAIN_INDEX)')
     parser.add_argument('--layout', choices=('26', 'native'), default='26',
                         help='Use the standard 26 channels or each dataset’s native EEG channels')
     parser.add_argument('--window-seconds', type=float, nargs='+', default=[2.],

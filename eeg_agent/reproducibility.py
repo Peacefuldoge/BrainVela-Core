@@ -108,9 +108,12 @@ def json_write_atomic(path: str|Path, data: dict):
 
 def environment_info():
     packages={}
-    for name in ('eeg-agent-core','numpy','scipy','mne','pandas','pydantic','mne-connectivity'):
+    for name in ('numpy','scipy','mne','pandas','pydantic','mne-connectivity'):
         try:packages[name]=version(name)
         except PackageNotFoundError:packages[name]=None
+    # Source checkouts can run directly, without distribution metadata.
+    from . import __version__
+    packages['brainvela-core'] = __version__
     return {'python':sys.version.split()[0],'platform':platform.platform(),'packages':packages}
 
 

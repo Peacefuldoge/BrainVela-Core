@@ -219,7 +219,7 @@ def extract_handcrafted_features(
 
 def read_feature_npz(path: str | Path, *, max_windows: int=32,
                      assume_unit: str='uV', return_metadata: bool=False):
-    """Load legacy/new EEG-Agent NPZ without matplotlib or unsafe pickle.
+    """Load legacy/new BrainVela NPZ without matplotlib or unsafe pickle.
 
     Select evenly spaced windows like the visualizer. Assumes uV for legacy files
     without data_unit; callers may explicitly override `assume_unit`.

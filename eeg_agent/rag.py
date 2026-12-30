@@ -1,6 +1,6 @@
-"""Optional stdlib HTTP client and tool registration for EEG-Agent-RAG.
+"""Optional stdlib HTTP client and tool registration for BrainVela Knowledge.
 
-Uses only the Python standard library (urllib.request) so EEG-Agent-Core keeps
+Uses only the Python standard library (urllib.request) so BrainVela Core keeps
 zero extra default dependencies.
 """
 from __future__ import annotations
@@ -23,7 +23,7 @@ RAG_EVIDENCE_NOTE = (
 
 
 class RAGClient:
-    """Minimal stdlib HTTP client for a standalone EEG-Agent-RAG service."""
+    """Minimal stdlib HTTP client for a standalone BrainVela Knowledge service."""
 
     def __init__(self, base_url: str, api_key: str = '', timeout: float = 30.0):
         cleaned = (base_url or '').strip().rstrip('/')

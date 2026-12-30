@@ -1,4 +1,4 @@
-"""Persistent, UI-free sessions for local EEG Agent workflows.
+"""Persistent, UI-free sessions for local BrainVela workflows.
 
 The public event stream uses plain dictionaries and works in an existing CLI,
 Chainlit, FastAPI or a custom host. LangGraph state/checkpoints and scientific
@@ -6,11 +6,11 @@ artifacts are persisted separately from conversation messages.
 """
 from __future__ import annotations
 import json
-import os
 import sqlite3
 import uuid
 from pathlib import Path
 from typing import Any, Callable, Iterator
+from .config import setting
 from .persistence import SessionStore
 
 STRATEGIES = ('plan-execute', 'react', 'rewoo')
@@ -28,7 +28,7 @@ def _content(chunk):
 
 class EEGSession:
     def __init__(self, *, data_root: str | Path, output_root: str | Path,
-                 model: str='qwen3-8b', base_url: str='http://127.0.0.1:8000/v1',
+                 model: str | None=None, base_url: str | None=None,
                  strategy: str='react', max_steps: int=12, max_replans: int=1,
                  checkpoint: bool=True, llm=None, session_id: str | None=None,
                  approval_tools=None, rag_base_url: str | None=None,
@@ -37,6 +37,8 @@ class EEGSession:
         from .tools import EEGTools
         if strategy not in STRATEGIES:
             raise ValueError('Invalid strategy: '+strategy)
+        model = model or setting('EEG_LLM_MODEL') or 'qwen3-8b'
+        base_url = base_url or setting('EEG_LLM_BASE_URL') or 'http://127.0.0.1:8000/v1'
         self.tools=EEGTools(data_root,output_root)
         self.store=SessionStore(self.tools.output_root)
         self.session_id = session_id or self.store.create(strategy=strategy,model=model,base_url=base_url)
@@ -60,11 +62,11 @@ class EEGSession:
             except (ValueError,FileNotFoundError): pass
         self._model=None
         self._injected_llm=llm
-        resolved_rag_url=(rag_base_url or os.getenv('EEG_RAG_BASE_URL') or os.getenv('RAG_BASE_URL') or '').strip()
+        resolved_rag_url=(rag_base_url or setting('EEG_RAG_BASE_URL', setting('RAG_BASE_URL')) or '').strip()
         resolved_rag_key=(
             rag_api_key
             if rag_api_key is not None
-            else (os.getenv('EEG_RAG_API_KEY') or os.getenv('RAG_API_KEY') or '')
+            else (setting('EEG_RAG_API_KEY', setting('RAG_API_KEY')) or '')
         )
         self.rag_client=None
         if rag_client is not None or resolved_rag_url:
@@ -98,7 +100,7 @@ class EEGSession:
 
     def query_rag(self, query: str, **kwargs) -> dict:
         if not self.rag_enabled:
-            raise RuntimeError('RAG knowledge base is not enabled; set EEG_RAG_BASE_URL or pass rag_base_url.')
+            raise RuntimeError('RAG knowledge base is not enabled; set BRAINVELA_RAG_BASE_URL or EEG_RAG_BASE_URL or pass rag_base_url.')
         return self.tools.invoke('lookup_eeg_evidence', {'query': query, **kwargs})
 
     def set_strategy(self,strategy):

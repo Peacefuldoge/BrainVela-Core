@@ -1,6 +1,6 @@
-# EEG-Agent Core 0.4.0 — Scientific workflow upgrade
+# BrainVela Core — Scientific workflow upgrade
 
-Core is **UI-free and LLM-free on base installation**. Web UI / CLI live in a separately versioned `eeg-agent-ui` repository. Do not import Chainlit in Core.
+Core is **UI-free and LLM-free on base installation**. Web UI / CLI live in a separately versioned `brainvela-studio` repository. Do not import Chainlit in Core.
 
 ## Tools
 
@@ -20,7 +20,7 @@ Tools available under `EEGTools(data_root,output_root).invoke(name,kwargs)`:
 ### Example
 
 ```python
-from eeg_agent import EEGTools
+from brainvela import EEGTools
 
 tools = EEGTools('/mnt/d/EEG', './agent_runs')
 qc = tools.invoke('assess_eeg_quality', {'source':'/mnt/d/EEG/s01.edf'})
@@ -31,7 +31,7 @@ print(fc['matrix_npz'], fc['manifest_json'])
 ```
 
 For the established MNE-Connectivity epoch-based spectral estimator, install
-`pip install 'eeg-agent-core[connectivity]'` and pass `backend='mne'` to the
+`pip install 'brainvela-core[connectivity]'` and pass `backend='mne'` to the
 connectivity tool. The optional backend is not needed for Pearson or the
 SciPy-native estimator, and was not numerically integration-tested here because
 the MNE-Connectivity package was unavailable in the offline test container.
@@ -67,7 +67,7 @@ Provenance tracks SHA256 for source and linked companion files, artifact hash, f
 ### Dynamic extensions and independent steps
 
 ```python
-from eeg_agent.schema import StrictModel
+from brainvela.schema import StrictModel
 
 class MyArgs(StrictModel):
     label: str

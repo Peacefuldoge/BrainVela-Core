@@ -47,7 +47,7 @@ def compute_connectivity(data: np.ndarray, sfreq: float, *, method='coh',
     if backend=='mne':
         try:from mne_connectivity import spectral_connectivity_epochs
         except ImportError as exc:
-            raise ImportError('Install the optional EEG package: pip install eeg-agent-core[connectivity]') from exc
+            raise ImportError('Install the optional EEG package: pip install brainvela-core[connectivity]') from exc
         if x.shape[0]<2:
             raise ValueError('MNE frequency-domain connectivity requires multiple EEG epochs.')
         matrices={}

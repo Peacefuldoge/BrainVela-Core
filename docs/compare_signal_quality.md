@@ -1,17 +1,17 @@
 # EEG 信号质量对照
 
-在 EEG-Agent-Core 下用 PowerShell 运行。脚本只读取已有批处理输出，不触发预处理或训练。需要 numpy、scipy、pandas。
+在 BrainVela-Core 下用 PowerShell 运行。脚本只读取已有批处理输出，不触发预处理或训练。需要 numpy、scipy、pandas。
 
 ## 当前 26 通道样本
 
 ```powershell
-..\miniforge3\envs\eeg_agent\python.exe compare_signal_quality.py --layout 26 --new-26 D:\ZZZ\Dataset\preprocess_v2_smoke\smoke_jfogsx6c
+python scripts/datasets/compare_signal_quality.py --layout 26 --new-26 D:\ZZZ\Dataset\preprocess_v2_smoke\smoke_jfogsx6c
 ```
 
 ## 正式全量
 
 ```powershell
-..\miniforge3\envs\eeg_agent\python.exe compare_signal_quality.py
+python scripts/datasets/compare_signal_quality.py
 ```
 
 默认根目录为 D:\ZZZ\Dataset。26 通道旧版取 preprocess_26_20261210，新版取 preprocess_26_v2。native 旧版取 preprocess_native_20261211，新版取 preprocess_native_v2。两种布局独立比较。可用 --root 和 --output 更换根目录与输出位置，可用 --old-26、--new-26、--old-native、--new-native 直接指定各自目录。只比较单种布局时用 --layout 26 或 --layout native。缺少目录时明确报错，不自动使用小样本替代正式数据。

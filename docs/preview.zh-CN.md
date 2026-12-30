@@ -1,6 +1,6 @@
 # 工作台数值预览与记录比较
 
-`eeg_agent.preview` 提供三个只读 Python 接口。调用者使用自己的 `EEGTools` 实例，沿用其数据根、输出根和文件体积限制。接口不会注册为 Agent 工具，也不会保存上传文件、图片或计算结果。执行波形与比较示例需要 Core 的 `viz` 或 `agent` 可选依赖。
+`brainvela.preview` 提供三个只读 Python 接口。调用者使用自己的 `EEGTools` 实例，沿用其数据根、输出根和文件体积限制。接口不会注册为 Agent 工具，也不会保存上传文件、图片或计算结果。执行波形与比较示例需要 Core 的 `viz` 或 `agent` 可选依赖。
 
 在 Core 仓库根目录执行以下示例，输入来自仓库自带的合成数据。若 Windows 终端无法显示中文提示，可用 `python -X utf8` 运行。
 
@@ -8,8 +8,8 @@
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from eeg_agent.preview import compare_recordings, inspect_numeric, signal_preview
-from eeg_agent.tools import EEGTools
+from brainvela.preview import compare_recordings, inspect_numeric, signal_preview
+from brainvela.tools import EEGTools
 
 root = Path("examples/demo_npz").resolve()
 paths = [root / "synthetic_TDBRAIN.npz", root / "synthetic_PRED_CT.npz"]

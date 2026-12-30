@@ -107,7 +107,7 @@ class EEGTools:
                 'Read paired before/after EEG preprocessing quality metrics for matching physical channels and time windows; exposes QC report files.',
                 QualityReportArgs,self.compare_eeg_quality),
             'inspect_output_metadata': ToolSpec('inspect_output_metadata',
-                'Read and validate standardized EEG-Agent output metadata, channel/window shape, sampling, parameters and provenance.',
+                'Read and validate standardized BrainVela output metadata, channel/window shape, sampling, parameters and provenance.',
                 MetadataArgs,self.inspect_output_metadata),
         }
         self._builtins=set(self.registry)

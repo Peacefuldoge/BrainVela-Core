@@ -1,4 +1,4 @@
-"""Offline integration tests for EEG-Agent-RAG client, tool, and EEGSession wiring."""
+"""Offline integration tests for BrainVela Knowledge client, tool, and EEGSession wiring."""
 from __future__ import annotations
 
 import json
@@ -142,7 +142,7 @@ def _make_stub_server(expected_api_key: str = 'secret-key'):
 
 
 def test_public_exports_and_version():
-    assert eeg_agent.__version__.startswith('0.4.')
+    assert eeg_agent.__version__.startswith('0.5.')
     assert eeg_agent.RAGClient is RAGClient
     assert eeg_agent.RagRetrieveArgs is RagRetrieveArgs
     assert eeg_agent.register_rag_tool is register_rag_tool
@@ -285,7 +285,7 @@ def test_session_rag_wiring_kwargs_env_and_disabled(monkeypatch, tmp_path):
     data.mkdir()
     out = tmp_path / 'out'
 
-    for var in ('EEG_RAG_BASE_URL', 'RAG_BASE_URL', 'EEG_RAG_API_KEY', 'RAG_API_KEY'):
+    for var in ('BRAINVELA_RAG_BASE_URL', 'BRAINVELA_RAG_API_KEY', 'EEG_RAG_BASE_URL', 'RAG_BASE_URL', 'EEG_RAG_API_KEY', 'RAG_API_KEY'):
         monkeypatch.delenv(var, raising=False)
 
     # Disabled by default

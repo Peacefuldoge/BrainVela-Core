@@ -1,6 +1,6 @@
 """Benchmark all three strategies against ONE user-owned model endpoint.
 
-Uses only the core public EEGSession API. Neither Chainlit nor eeg-agent-ui is
+Uses only the core public EEGSession API. Neither Chainlit nor brainvela-studio is
 required. Results are measured, not invented.
 """
 from __future__ import annotations

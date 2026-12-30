@@ -1,9 +1,9 @@
 """vLLM OpenAI-compatible Qwen model adapter. No cloud/model token needed."""
 from __future__ import annotations
 import json
-import os
 from typing import Any
 from pydantic import ValidationError
+from .config import setting
 from .execution import parse_plan
 
 SYSTEM = ('You are an EEG research workflow orchestrator. Do not diagnose disease. '
@@ -115,9 +115,9 @@ class QwenModel:
         if chat is None:
             from langchain_openai import ChatOpenAI
             self.chat=ChatOpenAI(
-                model=model or os.getenv('EEG_LLM_MODEL','qwen3-8b'),
-                base_url=base_url or os.getenv('EEG_LLM_BASE_URL','http://localhost:8000/v1'),
-                api_key=api_key or os.getenv('EEG_LLM_API_KEY','EMPTY'),
+                model=model or setting('EEG_LLM_MODEL','qwen3-8b'),
+                base_url=base_url or setting('EEG_LLM_BASE_URL','http://localhost:8000/v1'),
+                api_key=api_key or setting('EEG_LLM_API_KEY','EMPTY'),
                 temperature=0,max_retries=1,timeout=180,
             )
         else:

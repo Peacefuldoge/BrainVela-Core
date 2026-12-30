@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "EEG-Agent standardized preprocessed recording sidecar v1.0",
+  "title": "BrainVela standardized preprocessed recording sidecar v1.0",
   "description": "Project-local research metadata format, NOT an official BIDS or NWB schema. Schema id is stable; web URL is illustrative only.",
   "type": "object",
   "required": ["schema_id", "schema_version", "recording", "data", "preprocessing", "quality", "provenance", "integrity", "metadata_standard"],

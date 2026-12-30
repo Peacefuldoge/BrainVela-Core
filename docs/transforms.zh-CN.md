@@ -13,7 +13,7 @@ Core 0.4.2 的 `transform_eeg` 直接从连续记录或分窗 NPZ 读取单通�
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import numpy as np
-from eeg_agent import EEGTools, get_transform_catalog, transform_info, transform_signal
+from brainvela import EEGTools, get_transform_catalog, transform_info, transform_signal
 
 t = np.arange(512) / 256
 x = np.concatenate([8 * np.sin(2*np.pi*f*t) for f in (10, 18)])

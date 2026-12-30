@@ -1,6 +1,6 @@
 """Run: python examples/features_api_demo.py (after installing Core)."""
 from pathlib import Path
-from eeg_agent import EEGTools, extract_handcrafted_features
+from brainvela import EEGTools, extract_handcrafted_features
 
 root = Path(__file__).resolve().parent
 output = root / 'feature_demo_outputs'

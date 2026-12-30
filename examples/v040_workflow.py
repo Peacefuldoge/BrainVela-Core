@@ -1,6 +1,6 @@
 """Plugin-style EEG analysis without importing Chainlit, LangGraph or a model."""
 from pathlib import Path
-from eeg_agent import EEGTools
+from brainvela import EEGTools
 
 DATA=(Path(__file__).parent/'demo_npz').resolve()
 OUT=(Path(__file__).parent.parent/'agent_runs').resolve()
