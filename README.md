@@ -4,13 +4,15 @@
 
 **读懂脑电，追溯证据。** 从原始脑电记录到可复核的分析结果。
 
+本仓库的项目代码采用 [Mozilla Public License 2.0（MPL-2.0）](LICENSE)。原 MIT 版权及许可声明见 [NOTICE](NOTICE)。
+
 **Core** · [Studio](https://github.com/Peacefuldoge/BrainVela-Studio) · [Knowledge](https://github.com/Peacefuldoge/BrainVela-Knowledge) · [视觉规范与下载](docs/brand/README.md)
 
 [English](README.en.md) | [可视化使用指南](docs/visualization.zh-CN.md)
 
 BrainVela Core 是一个可独立使用的脑电科研处理库，提供原始 EEG 预处理、质量检查、频谱分析、功能连接、手工特征和可视化报告，并可通过 LangGraph 接入大模型组织分析流程。
 
-当前版本为 **0.5.1**。需要 **Python 3.11 或更新版本**，采用 MIT 许可证。
+当前版本为 **0.5.1**。需要 **Python 3.11 或更新版本**。
 
 科学工具可以直接从 Python 调用，不需要大模型。项目不包含 Web 应用、聊天终端、vLLM 服务或模型权重；交互界面由独立的 BrainVela-Studio 项目提供。分析结果用于科研描述，不构成临床诊断。
 

@@ -4,6 +4,8 @@
 
 **Read the signal. Trace the evidence.** Process EEG recordings and inspect the results with Python.
 
+The project code is licensed under the [Mozilla Public License 2.0 (MPL-2.0)](LICENSE). See [NOTICE](NOTICE) for the original MIT copyright and permission notice.
+
 **Core** · [Studio](https://github.com/Peacefuldoge/BrainVela-Studio) · [Knowledge](https://github.com/Peacefuldoge/BrainVela-Knowledge) · [Brand assets](docs/brand/README.md) · [中文项目说明](README.md) · [中文可视化指南](docs/visualization.zh-CN.md)
 
 UI-agnostic EEG scientific processing tools with **optional** LangGraph execution strategies (`plan-execute`, `react`, `rewoo`), persistent sessions/checkpoints, HITL approval, paired QC reports, standardized metadata sidecars, and optional **`BrainVela-Knowledge`** literature/guideline retrieval.
