@@ -1,11 +1,11 @@
 # BrainVela 0.5 migration
 
-The BrainVela changes live on the `v0.5.0` branches. For a new installation, [start from Core](../README.md) and let its launcher clone matching components. For an editable installation, activate a clean Python 3.11–3.13 environment in the parent directory and run the following commands.
+The default branches now include BrainVela v0.5.0. For a new installation, [start from Core](../README.md) and let its launcher clone matching components. For an editable installation, activate a clean Python 3.11–3.13 environment in the parent directory and run the following commands.
 
 ```bash
-git clone -b v0.5.0 https://github.com/Peacefuldoge/BrainVela-Core.git
-git clone -b v0.5.0 https://github.com/Peacefuldoge/BrainVela-Studio.git
-git clone -b v0.5.0 https://github.com/Peacefuldoge/BrainVela-Knowledge.git
+git clone https://github.com/Peacefuldoge/BrainVela-Core.git
+git clone https://github.com/Peacefuldoge/BrainVela-Studio.git
+git clone https://github.com/Peacefuldoge/BrainVela-Knowledge.git
 python -m pip install -e "./BrainVela-Core[agent]" -e "./BrainVela-Studio[all]" -e ./BrainVela-Knowledge
 brainvela --offline --setup-only
 brainvela

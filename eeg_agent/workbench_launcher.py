@@ -15,8 +15,8 @@ from . import __version__
 REPOS = {"UI": "BrainVela-Studio", "RAG": "BrainVela-Knowledge"}
 REFS = {"UI": "v0.5.0", "RAG": "v0.5.0"}
 PINS = {
-    "UI": "45c4595264fc127e00986e1b7d5d1ca96e769caa",
-    "RAG": "c580f17986b60878c4c0e73e6e9f117fb4e0c148",
+    "UI": "8e646ad1a34dfc2e5e0f1abcb919a957465d5c07",
+    "RAG": "85701aee9a2a56067917a4287fc445670ecc597e",
 }
 ENTRIES = {"UI": "brainvela_studio/web_launcher.py", "RAG": "src/brainvela_knowledge/workbench.py"}
 
@@ -53,22 +53,23 @@ def _ensure_repo(parent, name):
     with tempfile.TemporaryDirectory(prefix=".brainvela-clone-", dir=parent) as tmp:
         stage = Path(tmp) / repo
         url = f"https://github.com/Peacefuldoge/{repo}.git"
+        # A maintenance branch can have exactly the same name as a release.
+        # Fetch the full tag ref, then verify its peeled commit before checkout.
+        ref = f"refs/tags/{REFS[name]}"
+        subprocess.run(["git", "init", "--quiet", str(stage)], check=True)
+        git = ["git", "-C", str(stage)]
+        subprocess.run([*git, "config", "core.longpaths", "true"], check=True)
+        subprocess.run([*git, "remote", "add", "origin", url], check=True)
         subprocess.run(
-            [
-                "git",
-                "clone",
-                "--config",
-                "core.longpaths=true",
-                "--no-checkout",
-                "--single-branch",
-                "--branch",
-                REFS[name],
-                url,
-                str(stage),
-            ],
-            check=True,
+            [*git, "fetch", "--depth=1", "--no-tags", "origin", f"{ref}:{ref}"], check=True
         )
-        subprocess.run(["git", "-C", str(stage), "checkout", "--detach", PINS[name]], check=True)
+        commit = subprocess.run(
+            [*git, "rev-parse", "--verify", ref + "^{commit}"],
+            check=True, capture_output=True, text=True,
+        ).stdout.strip()
+        if commit != PINS[name]:
+            raise ValueError(f"{repo} {ref} 提交校验失败，未安装。")
+        subprocess.run([*git, "checkout", "--detach", commit], check=True)
         # Git for Windows may return success even when a long file was skipped.
         subprocess.run(["git", "-C", str(stage), "diff", "--quiet", PINS[name], "--"], check=True)
         _validate(stage, name)

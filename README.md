@@ -8,17 +8,17 @@ This package remains independent of Chainlit, CLI, vLLM, and downloaded model we
 
 ## Launch the workbench from Core
 
-Use the `v0.5.0` branch of each repository for the BrainVela migration. The default branches still target the previous release.
+Clone the default branch to get BrainVela Core.
 
 ```bash
-git clone -b v0.5.0 https://github.com/Peacefuldoge/BrainVela-Core.git
+git clone https://github.com/Peacefuldoge/BrainVela-Core.git
 cd BrainVela-Core
 python -m brainvela
 ```
 
 Run `python -m brainvela` in the Core checkout, or use `brainvela` or `brainvela-workbench` after installing this revision. The default local UI at [127.0.0.1:8002](http://127.0.0.1:8002) includes local RAG. Use Python 3.11–3.13 with Git, pip and venv.
 
-The launcher reuses sibling UI and RAG checkouts or working installed packages. When needed it clones missing repositories from Peacefuldoge on GitHub at pinned commits for BrainVela-Studio and BrainVela-Knowledge from their `v0.5.0` branches and installs the workbench in a dedicated virtual environment with access to existing site packages. Existing checkouts stay on their current revisions. Importing Core does not invoke this setup.
+The launcher reuses sibling UI and RAG checkouts or working installed packages. When needed it clones missing repositories from Peacefuldoge on GitHub at pinned commits for BrainVela-Studio and BrainVela-Knowledge from their `v0.5.0` release tags and installs the workbench in a dedicated virtual environment with access to existing site packages. Existing checkouts stay on their current revisions. Importing Core does not invoke this setup.
 
 The distribution is `brainvela-core`. Existing `eeg_agent` imports, `python -m eeg_agent` and `eeg-agent-workbench` remain available. Prefer `BRAINVELA_*` variables over the compatible `EEG_*` names. See [migration and manual setup](docs/MIGRATION.md).
 

@@ -28,13 +28,17 @@ def calls(monkeypatch, tmp_path):
 
     def run(cmd, **kw):
         log.append((cmd, kw))
-        if cmd[1] == "clone":
-            stage = Path(cmd[-1])
+        if cmd[0] == "git" and cmd[1] == "-C":
+            stage = Path(cmd[2])
             name = {"BrainVela-Studio": "UI", "BrainVela-Knowledge": "RAG"}[stage.name]
-            assert cmd[-2] == f"https://github.com/Peacefuldoge/{stage.name}.git"
-            ref = "v0.5.0"
-            assert "core.longpaths=true" in cmd and cmd[cmd.index("--branch") + 1] == ref
-            repo(stage.parent, name)
+            if cmd[3] == "remote":
+                assert cmd[-1] == f"https://github.com/Peacefuldoge/{stage.name}.git"
+            if cmd[3] == "fetch":
+                assert cmd[-1] == "refs/tags/v0.5.0:refs/tags/v0.5.0"
+                repo(stage.parent, name)
+            if cmd[3] == "rev-parse":
+                assert cmd[-1] == "refs/tags/v0.5.0^{commit}"
+                return subprocess.CompletedProcess(cmd, 0, stdout=wb.PINS[name] + "\n")
         if cmd[1:3] == ["-m", "venv"]:
             folder = Path(cmd[-1])
             folder.mkdir(parents=True)
@@ -57,11 +61,11 @@ def test_clone_only_missing_and_use_pinned_commits(tmp_path, calls, existing):
     assert wb.main([*args, "--setup-only"]) == 0
     commands = [cmd for cmd, _ in calls]
     missing = [name for name in wb.PINS if name != existing]
-    assert [Path(cmd[-1]).name for cmd in commands if cmd[1] == "clone"] == [
+    assert [Path(cmd[-1]).name for cmd in commands if cmd[1] == "init"] == [
         wb.REPOS[n] for n in missing
     ]
     assert [cmd[-1] for cmd in commands if "checkout" in cmd] == [wb.PINS[n] for n in missing]
-    assert len([cmd for cmd in commands if "--quiet" in cmd]) == len(missing)
+    assert len([cmd for cmd in commands if cmd[3:5] == ["diff", "--quiet"]]) == len(missing)
     (pip,) = [cmd for cmd in commands if "pip" in cmd]
     assert pip[0] != sys.executable and "[web]" in pip[-2] and "[agent]" in pip[-3]
     assert not any("brainvela_studio.web_launcher" in cmd for cmd in commands)
@@ -120,11 +124,25 @@ def test_legacy_checkout_is_preserved_and_not_installed(tmp_path, calls):
     assert not any(str(old) in str(cmd) for cmd, _ in calls)
 
 
+def test_retargeted_tag_rejected_before_checkout(tmp_path, calls, monkeypatch):
+    delegate = wb.subprocess.run
+
+    def wrong_commit(cmd, **kw):
+        if "rev-parse" in cmd:
+            return subprocess.CompletedProcess(cmd, 0, stdout="0" * 40)
+        assert "checkout" not in cmd and "pip" not in cmd
+        return delegate(cmd, **kw)
+
+    monkeypatch.setattr(wb.subprocess, "run", wrong_commit)
+    assert wb.main(["--components-dir", str(tmp_path)]) == 1
+    assert not list(tmp_path.iterdir())
+
+
 def test_incomplete_checkout_never_published(tmp_path, calls, monkeypatch):
     delegate = wb.subprocess.run
 
     def fail(cmd, **kw):
-        if "--quiet" in cmd:
+        if cmd[3:5] == ["diff", "--quiet"]:
             raise subprocess.CalledProcessError(1, cmd)
         return delegate(cmd, **kw)
 
