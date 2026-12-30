@@ -13,10 +13,10 @@ from pathlib import Path
 from . import __version__
 
 REPOS = {"UI": "BrainVela-Studio", "RAG": "BrainVela-Knowledge"}
-REFS = {"UI": "v0.5.2", "RAG": "v0.5.0"}
+REFS = {"UI": "v0.5.3", "RAG": "v0.5.3"}
 PINS = {
-    "UI": "d1e014f733df1272e44e2c806ce410bc348c540d",
-    "RAG": "85701aee9a2a56067917a4287fc445670ecc597e",
+    "UI": "697b6e6be06d70c109fb2d4a2481df674b15b201",
+    "RAG": "9a17a6400cdd610349da76c7a5e64d026960b61a",
 }
 ENTRIES = {"UI": "brainvela_studio/web_launcher.py", "RAG": "src/brainvela_knowledge/workbench.py"}
 
