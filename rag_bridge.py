@@ -1,4 +1,4 @@
-"""Read-only BrainVela Knowledge HTTP bridge for BrainVela Core v0.5.0.
+"""Read-only BrainVela Knowledge HTTP bridge for BrainVela Core v0.5.1.
 
 No Milvus, embedding or vLLM dependency inside BrainVela Core.  The RAG service
 handles index/search/answer; this module exposes evidence as one guarded tool.

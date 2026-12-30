@@ -103,6 +103,17 @@ class EEGSession:
             raise RuntimeError('RAG knowledge base is not enabled; set BRAINVELA_RAG_BASE_URL or EEG_RAG_BASE_URL or pass rag_base_url.')
         return self.tools.invoke('lookup_eeg_evidence', {'query': query, **kwargs})
 
+    def set_model(self, model: str, *, base_url: str | None = None):
+        """Change the active chat model without losing the recording or history."""
+        if not isinstance(model, str) or not model.strip():
+            raise ValueError("Model name is required")
+        endpoint = base_url or self.base_url
+        if (model, endpoint) != (self.model_name, self.base_url):
+            self.store.update_session(self.session_id, model=model, base_url=endpoint)
+            self.base_url = endpoint
+            self.model_name = model
+            self._model = None
+
     def set_strategy(self,strategy):
         if strategy not in STRATEGIES:raise ValueError('Choose from '+', '.join(STRATEGIES))
         self.strategy=strategy

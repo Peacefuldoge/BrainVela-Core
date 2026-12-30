@@ -13,9 +13,9 @@ from pathlib import Path
 from . import __version__
 
 REPOS = {"UI": "BrainVela-Studio", "RAG": "BrainVela-Knowledge"}
-REFS = {"UI": "v0.5.0", "RAG": "v0.5.0"}
+REFS = {"UI": "v0.5.1", "RAG": "v0.5.0"}
 PINS = {
-    "UI": "8e646ad1a34dfc2e5e0f1abcb919a957465d5c07",
+    "UI": "c83845b9ac5a99f9c65c66234d0789773bb209e1",
     "RAG": "85701aee9a2a56067917a4287fc445670ecc597e",
 }
 ENTRIES = {"UI": "brainvela_studio/web_launcher.py", "RAG": "src/brainvela_knowledge/workbench.py"}

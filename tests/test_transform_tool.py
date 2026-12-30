@@ -314,3 +314,24 @@ def test_changed_input_is_not_published(env, monkeypatch):
     with pytest.raises(ValueError, match="发生变化"):
         tools.invoke("transform_eeg", {"source": str(path)})
     assert not list(tools.output_root.rglob("coefficients.npz"))
+
+
+def test_qc_summary_preserves_late_citations_and_flat_channel():
+    from eeg_agent.model import _summary_message
+
+    qc = {
+        "flagged_channel_indices": list(range(129)),
+        "channels": [
+            {"name": f"EEG{i+1}", "issues": ["flat" if i == 128 else "high"], "details": "x"*200}
+            for i in range(129)
+        ],
+    }
+    payload = dict(task="QC", status="completed", error=None, trace=[{"result": qc}],
+                   evidence={"E1": qc, "E2": {"citations": ["source"]}})
+    text = _summary_message(payload)
+    assert len(text) < 4000
+    evidence = json.loads(text)["evidence"]
+    assert evidence["E1"]["issue_examples"]["flat"] == ["EEG129"]
+    assert evidence["E1"]["issue_counts"]["high"] == 128
+    assert evidence["E2"]["citations"] == ["source"]
+    assert len(qc["channels"]) == 129

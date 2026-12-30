@@ -25,7 +25,7 @@ def test_public_modules_and_resources_are_shared():
 
     project = tomllib.loads((Path(__file__).parents[1] / "pyproject.toml").read_text("utf8"))["project"]
     assert project["name"] == "brainvela-core"
-    assert project["version"] == brainvela.__version__ == eeg_agent.__version__ == "0.5.0"
+    assert project["version"] == brainvela.__version__ == eeg_agent.__version__ == "0.5.1"
     for cli in ("brainvela", "brainvela-workbench", "eeg-agent-workbench"):
         module, function = project["scripts"][cli].split(":")
         assert getattr(importlib.import_module(module), function) is brainvela.workbench_launcher.main

@@ -34,10 +34,10 @@ def calls(monkeypatch, tmp_path):
             if cmd[3] == "remote":
                 assert cmd[-1] == f"https://github.com/Peacefuldoge/{stage.name}.git"
             if cmd[3] == "fetch":
-                assert cmd[-1] == "refs/tags/v0.5.0:refs/tags/v0.5.0"
+                assert cmd[-1] == f"refs/tags/{wb.REFS[name]}:refs/tags/{wb.REFS[name]}"
                 repo(stage.parent, name)
             if cmd[3] == "rev-parse":
-                assert cmd[-1] == "refs/tags/v0.5.0^{commit}"
+                assert cmd[-1] == f"refs/tags/{wb.REFS[name]}^{{commit}}"
                 return subprocess.CompletedProcess(cmd, 0, stdout=wb.PINS[name] + "\n")
         if cmd[1:3] == ["-m", "venv"]:
             folder = Path(cmd[-1])

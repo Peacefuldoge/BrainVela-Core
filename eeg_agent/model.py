@@ -1,4 +1,4 @@
-"""vLLM OpenAI-compatible Qwen model adapter. No cloud/model token needed."""
+"""OpenAI-compatible local models and optional DeepSeek API."""
 from __future__ import annotations
 import json
 from typing import Any
@@ -42,6 +42,31 @@ def extract_json(text: str) -> dict:
         raise ValueError('Model returned non-object JSON')
     return obj
 
+def model_evidence(row):
+    """Bound high-channel QC and duplicate RAG data without modifying saved results."""
+    if isinstance(row, dict) and row.get("citations") and "hits" in row:
+        return {k: v for k, v in row.items() if k != "hits"}
+    if not isinstance(row, dict) or "flagged_channel_indices" not in row:
+        return row
+    channels = row.get("channels")
+    if not isinstance(channels, list) or len(channels) <= 8:
+        return row
+    issues = {}
+    for channel in channels:
+        for issue in channel.get("issues", []):
+            issues.setdefault(issue, []).append(channel.get("name", channel.get("index")))
+    return {
+        **{k: v for k, v in row.items() if k not in (
+            "channels", "line_noise_ratios", "flagged_channel_indices", "flagged_channels"
+        )},
+        "flagged_count": len(row["flagged_channel_indices"]),
+        "issue_counts": {k: len(v) for k, v in issues.items()},
+        "issue_examples": {k: v[:8] for k, v in issues.items()},
+        "channel_examples": channels[:3],
+        "omitted": "Full per-channel results are in the local QC report.",
+    }
+
+
 def _summary_message(payload, budget=25000):
     """Keep late comparisons visible when many transform reports share a run."""
 
@@ -52,8 +77,6 @@ def _summary_message(payload, budget=25000):
     if len(text) <= budget:
         return text
     evidence = payload.get("evidence") or {}
-    if not any(isinstance(r, dict) and "transform_ref" in r for r in evidence.values()):
-        return text[:budget]
     # Every successful result is already in evidence. Do not repeat file
     # digests, coefficient descriptions or parameters in the trace.
     trace = [
@@ -85,6 +108,7 @@ def _summary_message(payload, budget=25000):
         )
         for k, row in evidence.items()
     }
+    brief = {key: model_evidence(row) for key, row in brief.items()}
     reduced = {**payload, "trace": trace, "evidence": brief}
     text = encode(reduced)
     if len(text) <= budget:
@@ -114,10 +138,20 @@ class QwenModel:
     def __init__(self, chat=None, *, base_url=None,model=None,api_key=None):
         if chat is None:
             from langchain_openai import ChatOpenAI
+            endpoint = base_url or setting('EEG_LLM_BASE_URL','http://localhost:8000/v1')
+            cloud = endpoint.rstrip('/') in ('https://api.deepseek.com', 'https://api.deepseek.com/v1')
+            options = {}
+            if cloud:
+                api_key = api_key or setting('EEG_DEEPSEEK_API_KEY', setting('DEEPSEEK_API_KEY'))
+                if not api_key or not api_key.strip():
+                    raise ValueError('请在服务端配置 BRAINVELA_DEEPSEEK_API_KEY 或 DEEPSEEK_API_KEY')
+                # Agent tool results can be replayed without provider-specific reasoning fields.
+                options['extra_body'] = {'thinking': {'type': 'disabled'}}
             self.chat=ChatOpenAI(
-                model=model or setting('EEG_LLM_MODEL','qwen3-8b'),
-                base_url=base_url or setting('EEG_LLM_BASE_URL','http://localhost:8000/v1'),
+                model=model or setting('EEG_LLM_MODEL','deepseek-flash' if cloud else 'qwen3-8b'),
+                base_url=endpoint,
                 api_key=api_key or setting('EEG_LLM_API_KEY','EMPTY'),
+                **options,
                 temperature=0,max_retries=1,timeout=180,
             )
         else:
@@ -131,7 +165,8 @@ class QwenModel:
         if replanning:
             extra+=' Previous attempt failed. Produce a DIFFERENT safe plan; do not repeat the same failed step without changing parameters.'
         prompt={'task':state['task'],'input_file':state['input_path'],
-                'available_tools':catalog,'completed_evidence':state.get('evidence',{}),'qc_summary':state.get('qc_summary',{}),
+                'available_tools':catalog,'completed_evidence':{k:model_evidence(v) for k,v in state.get('evidence',{}).items()},
+                'qc_summary':model_evidence(state.get('qc_summary',{})),
                 'last_error':state.get('error'), 'active_plan_id':state.get('active_plan_id'),
                 'prior_evidence_reuse':'Only explicit $P1:E1.field may reuse an older plan. Plain $E1.field always refers to the current plan.',
                 'required_response':{'steps':[{'id':'E1','tool':'inspect_eeg','args':{'source':'$input'},'depends_on':[]}]},

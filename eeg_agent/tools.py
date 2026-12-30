@@ -202,7 +202,7 @@ class EEGTools:
                     **({'unit_assumed':raw._eeg_unit_assumed} if hasattr(raw,'_eeg_unit_assumed') else {}),
                     'channels_assumed':bool(getattr(raw,'_eeg_channels_assumed',False)),
                     'n_channels':len(raw.ch_names),'sfreq':float(raw.info['sfreq']),
-                    'duration_seconds':round(raw.n_times/float(raw.info['sfreq']),3),
+                    'duration_seconds':round(int(raw.n_times)/float(raw.info['sfreq']),3),
                     'annotation_count':len(raw.annotations)}
         finally:
             raw.close()

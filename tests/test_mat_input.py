@@ -18,6 +18,9 @@ def test_matrix_mat_shared_readers(tmp_path, key):
     )
     tools = EEGTools(tmp_path, tmp_path / "out")
     info = tools.invoke("inspect_eeg", {"source": str(path)})
+    from langgraph.checkpoint.serde.jsonplus import JsonPlusSerializer
+    serializer = JsonPlusSerializer()
+    assert serializer.loads_typed(serializer.dumps_typed(info)) == info
     assert info["shape"] == [129, 1024] and info["sfreq"] == 100
     assert info["channels_assumed"] and info["duration_seconds"] == 10.24
     view = signal_preview(tools, path, window=1, channels=["EEG129"])

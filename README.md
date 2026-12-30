@@ -1,10 +1,16 @@
 [中文项目说明](README.zh-CN.md) · [中文可视化指南](docs/visualization.zh-CN.md)
 
-# BrainVela Core (v0.5.0)
+# BrainVela Core (v0.5.1)
 
 UI-agnostic EEG scientific processing tools with **optional** LangGraph execution strategies (`plan-execute`, `react`, `rewoo`), persistent sessions/checkpoints, HITL approval, paired QC reports, standardized metadata sidecars, and optional **`BrainVela-Knowledge`** literature/guideline retrieval.
 
 This package remains independent of Chainlit, CLI, vLLM, and downloaded model weights. Interactive interfaces live in [`BrainVela-Studio`](https://github.com/Peacefuldoge/BrainVela-Studio), and hybrid literature/protocol retrieval lives in [`BrainVela-Knowledge`](https://github.com/Peacefuldoge/BrainVela-Knowledge).
+
+## Local models and optional DeepSeek API
+
+Open **Assistant** to discover models from the configured loopback OpenAI-compatible endpoint (default `http://127.0.0.1:8000/v1/models`). Refresh after starting a server. Selecting a model updates only the current conversation, including previously saved chats.
+
+For [DeepSeek](https://api-docs.deepseek.com/), set `BRAINVELA_DEEPSEEK_API_KEY` or `DEEPSEEK_API_KEY` in the server environment and restart. Select `deepseek-flash` or `deepseek-v4-pro` in Studio. For Python use `EEGSession(data_root=..., output_root=..., base_url="https://api.deepseek.com", model="deepseek-flash")`. Cloud chat and agents run with thinking disabled for tool compatibility. Requests may incur charges and include conversation history, paths, tool results and retrieved excerpts. Use authorized data only.
 
 ## Launch the workbench from Core
 
@@ -18,7 +24,7 @@ python -m brainvela
 
 Run `python -m brainvela` in the Core checkout, or use `brainvela` or `brainvela-workbench` after installing this revision. The default local UI at [127.0.0.1:8002](http://127.0.0.1:8002) includes local RAG. Use Python 3.11–3.13 with Git, pip and venv.
 
-The launcher reuses sibling UI and RAG checkouts or working installed packages. When needed it clones missing repositories from Peacefuldoge on GitHub at pinned commits for BrainVela-Studio and BrainVela-Knowledge from their `v0.5.0` release tags and installs the workbench in a dedicated virtual environment with access to existing site packages. Existing checkouts stay on their current revisions. Importing Core does not invoke this setup.
+The launcher reuses sibling UI and RAG checkouts or working installed packages. When needed it clones missing repositories from Peacefuldoge on GitHub at pinned commits for BrainVela-Studio and BrainVela-Knowledge from the Studio `v0.5.1` and Knowledge `v0.5.0` release tags and installs the workbench in a dedicated virtual environment with access to existing site packages. Existing checkouts stay on their current revisions. Importing Core does not invoke this setup.
 
 The distribution is `brainvela-core`. Existing `eeg_agent` imports, `python -m eeg_agent` and `eeg-agent-workbench` remain available. Prefer `BRAINVELA_*` variables over the compatible `EEG_*` names. See [migration and manual setup](docs/MIGRATION.md).
 

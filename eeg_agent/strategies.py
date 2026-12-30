@@ -8,7 +8,7 @@ from langgraph.graph.message import add_messages
 from langchain_core.messages import AIMessage,HumanMessage,SystemMessage,ToolMessage
 from .schema import Step
 from .execution import bound_arguments,tool_arguments
-from .model import SYSTEM
+from .model import SYSTEM, model_evidence
 from .workflow_support import ready_batch,execute_ready
 from .plan_versions import activate_plan
 from .qc_policy import evaluate_tool
@@ -340,7 +340,7 @@ class AgentGraphs:
             messages=s.get('messages',[])
             if not messages:
                 messages=[SystemMessage(content=SYSTEM+' The allowed source path is provided in the next message. Call tools, never invent computed values. All sources must be literal paths under the allowed data root or $input / $latest_npz.'),
-                          HumanMessage(content=f"Task: {s['task']}\nInput: {s.get('input_path','(none)')}\nQC preflight: {str(s.get('qc_summary',{}))[:2000]}\nUse $input as the first source, $latest_npz after preprocessing.")]
+                          HumanMessage(content=f"Task: {s['task']}\nInput: {s.get('input_path','(none)')}\nQC preflight: {str(model_evidence(s.get('qc_summary',{})))[:2000]}\nUse $input as the first source, $latest_npz after preprocessing.")]
             try:
                 response=self.model.react(messages,self.tools.openai_schemas())
             except Exception as exc:
@@ -401,7 +401,7 @@ class AgentGraphs:
                 event=finish_trace({**base,'arguments':approved_args,'status':'ok','result':result},clock)
                 self._progress(name,'completed',step_id=step_id,attempt_id=attempt_id,
                                duration_ms=event['duration_ms'])
-                update={'messages':[ToolMessage(content=str(result)[:10000],tool_call_id=step_id,name=name)],
+                update={'messages':[ToolMessage(content=str(model_evidence(result))[:10000],tool_call_id=step_id,name=name)],
                         'trace':trace+[event],'evidence':evidence,'latest_npz':latest,
                         'tool_cursor':index+1}
                 if name=='assess_eeg_quality' and result.get('status')=='requires_review':
