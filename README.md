@@ -1,6 +1,10 @@
-[中文项目说明](README.zh-CN.md) · [中文可视化指南](docs/visualization.zh-CN.md)
+![BrainVela Core — Read the signal. Trace the evidence.](docs/brand/banner.svg)
 
 # BrainVela Core (v0.5.1)
+
+**Read the signal. Trace the evidence.** Process EEG recordings and inspect the results with Python.
+
+**Core** · [Studio](https://github.com/Peacefuldoge/BrainVela-Studio) · [Knowledge](https://github.com/Peacefuldoge/BrainVela-Knowledge) · [Brand assets](docs/brand/README.md) · [中文项目说明](README.zh-CN.md) · [中文可视化指南](docs/visualization.zh-CN.md)
 
 UI-agnostic EEG scientific processing tools with **optional** LangGraph execution strategies (`plan-execute`, `react`, `rewoo`), persistent sessions/checkpoints, HITL approval, paired QC reports, standardized metadata sidecars, and optional **`BrainVela-Knowledge`** literature/guideline retrieval.
 

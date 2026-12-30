@@ -1,10 +1,16 @@
+![BrainVela Core — Read the signal. Trace the evidence.](docs/brand/banner.svg)
+
 # BrainVela Core 中文说明
+
+**读懂脑电，追溯证据。** 从原始脑电记录到可复核的分析结果。
+
+**Core** · [Studio](https://github.com/Peacefuldoge/BrainVela-Studio) · [Knowledge](https://github.com/Peacefuldoge/BrainVela-Knowledge) · [视觉规范与下载](docs/brand/README.md)
 
 [English](README.md) | [可视化使用指南](docs/visualization.zh-CN.md)
 
 BrainVela Core 是一个可独立使用的脑电科研处理库，提供原始 EEG 预处理、质量检查、频谱分析、功能连接、手工特征和可视化报告，并可通过 LangGraph 接入大模型组织分析流程。
 
-当前版本为 **0.5.0**。需要 **Python 3.11 或更新版本**，采用 MIT 许可证。
+当前版本为 **0.5.1**。需要 **Python 3.11 或更新版本**，采用 MIT 许可证。
 
 科学工具可以直接从 Python 调用，不需要大模型。项目不包含 Web 应用、聊天终端、vLLM 服务或模型权重；交互界面由独立的 BrainVela-Studio 项目提供。分析结果用于科研描述，不构成临床诊断。
 
@@ -49,7 +55,7 @@ python -m brainvela
 
 新版支持 `import brainvela` 和 `import brainvela_core`。兼容旧命令 `python -m eeg_agent`、`eeg-agent-workbench` 和原有 `EEG_*` 配置。同一选项优先读取 `BRAINVELA_*`。旧版 0.4.x 工作树保留原样，已切到新版但仍用旧目录名的组件可以复用。
 
-1. 优先使用与 Core 并列的 `BrainVela-Studio` 和 `BrainVela-Knowledge`。从安装包启动时，默认查找 `~/.brainvela/0.5.0/`。本地组件和已安装的 Python 包能够通过检查时直接使用。
+1. 优先使用与 Core 并列的 `BrainVela-Studio` 和 `BrainVela-Knowledge`。从安装包启动时，默认查找 `~/.brainvela/0.5.1/`。本地组件和已安装的 Python 包能够通过检查时直接使用。
 2. 缺少组件时从 GitHub 的 `Peacefuldoge` 仓库克隆，Studio 使用 `v0.5.2`、Knowledge 使用 `v0.5.0` 正式标签，启动器会核对提交哈希。新副本以 detached HEAD 方式检出。不会更新、重置或覆盖已有仓库。已有目录不完整时会停止并提示。
 3. 需要安装时在 Core 源码目录内创建 `.venv-workbench-主版本.次版本`。指定组件目录或使用已安装的 Core 时，该环境位于组件目录内。环境可读取当前 Python 的已有依赖。pip 将安装 Core 的 agent 依赖、UI 的 web 依赖及启用的 RAG。首次运行可能需要访问 GitHub 和 Python 包源，不会下载大模型权重。
 
