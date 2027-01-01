@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import time
 from datetime import UTC, datetime
 from pathlib import Path
 from uuid import uuid4
@@ -336,9 +337,34 @@ def _run_file(tools, row, plan):
     }
 
 
+def batch_outcome(manifest: dict) -> dict:
+    """Summarize a complete archive, including pre-0.6 manifests without timing.
+
+    Only emit fixed keys and aggregate numbers. Never copy a path, free-form
+    error, channel name, snapshot or an arbitrary QC label into a handoff.
+    """
+    counts = dict.fromkeys(("completed", "failed", "pending", "requires_review"), 0)
+    issues = {}
+    for row in manifest["files"].values():
+        status = row["status"]
+        counts[status] += 1
+        if status == "requires_review":
+            flags = (row.get("qc") or {}).get("issues", [])
+            for flag in ("flat_or_low_variance", "high_amplitude", "line_noise", "non_finite"):
+                if flag in flags:
+                    issues[flag] = issues.get(flag, 0) + 1
+    counts["skipped"] = len(manifest.get("skipped", []))
+    outcome = {"counts": counts, "review_issues": issues}
+    for field in ("retained", "elapsed_ms"):
+        value = manifest.get(field)
+        outcome[field] = value if type(value) is int and value >= 0 else None
+    return outcome
+
+
 def _execute(tools, plan, manifest, batch_meta, retry_failed, progress):
     from .quality_reports import BATCH_SCHEMA
 
+    started = time.monotonic()
     entries = _initial_entries(tools, plan, manifest, retry_failed)
     counts = {
         status: sum(entry["status"] == status for entry in entries.values())
@@ -350,6 +376,7 @@ def _execute(tools, plan, manifest, batch_meta, retry_failed, progress):
     plan = {**plan, "skipped": [row for row in plan["skipped"] if not row.get("qc_unavailable")],
             "n_files_discovered": len(entries)}
     state = {**plan, "schema_version": 2, "files": entries, "status": "running", "counts": counts}
+    state["retained"] = counts["completed"]
     json_write_atomic(manifest, state)
     for index, row in enumerate(plan["files"], 1):
         source = row["source"]
@@ -372,6 +399,7 @@ def _execute(tools, plan, manifest, batch_meta, retry_failed, progress):
             break
 
     state["status"] = "partial_failure" if counts.get("requires_review") or counts["failed"] or counts["pending"] else "completed"
+    state["elapsed_ms"] = round((time.monotonic() - started) * 1000)
     summary = {
         key: state[key]
         for key in (
@@ -419,6 +447,7 @@ def _execute(tools, plan, manifest, batch_meta, retry_failed, progress):
         **counts,
         "requires_review": counts.get("requires_review", 0),
         "batch_metadata_json": str(batch_meta),
+        "outcome": batch_outcome(state),
         "n_skipped": len(plan["skipped"]),
         "archived_manifest_json": str(saved),
         "archived_batch_metadata_json": str(saved_meta),

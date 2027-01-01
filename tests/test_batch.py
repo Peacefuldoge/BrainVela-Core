@@ -30,6 +30,26 @@ def read_json(path):
     return json.loads(Path(path).read_text(encoding="utf-8"))
 
 
+def test_outcome_uses_full_manifest_and_only_fixed_categories():
+    manifest = {
+        "files": {
+            "private/S17": {"status": "requires_review", "error": "private",
+                            "qc": {"issues": ["line_noise", "line_noise", "private"]}},
+            "private/S18": {"status": "completed", "cache_hit": True},
+            "private/S19": {"status": "failed", "error": "private"},
+        },
+        "skipped": [{"source": "private/S20", "reason": "private"}],
+        "counts": {"failed": 99},
+    }
+    outcome = batch.batch_outcome(manifest)
+    assert outcome["counts"] == {
+        "completed": 1, "failed": 1, "pending": 0, "requires_review": 1, "skipped": 1,
+    }
+    assert outcome["review_issues"] == {"line_noise": 1}
+    assert outcome["elapsed_ms"] is None and outcome["retained"] is None
+    assert "private" not in json.dumps(outcome)
+
+
 def test_mixed_directory_preview_matches_real_batch_and_agent(dataset):
     tools, source, args = dataset
     nested = source.parent / "nested"
@@ -205,6 +225,8 @@ def test_early_stop_and_retry_keep_full_manifest_and_progress(dataset, monkeypat
     first = batch.preprocess_dataset(tools, **args, progress=events.append)
     assert (first["completed"], first["failed"], first["pending"]) == (1, 1, 10)
     assert first["status"] == "partial_failure"
+    assert first["outcome"]["counts"]["pending"] == 10
+    assert first["outcome"]["retained"] == 0
     assert len(first["first_files"]) == 10
     manifest = read_json(first["manifest_json"])
     assert len(manifest["files"]) == len(read_json(first["batch_metadata_json"])["recordings"]) == 12
@@ -218,6 +240,11 @@ def test_early_stop_and_retry_keep_full_manifest_and_progress(dataset, monkeypat
     second = batch.preprocess_dataset(tools, **args, retry_failed=True, progress=events.append)
     assert (second["completed"], second["failed"], second["pending"]) == (12, 0, 0)
     assert second["job_id"] == first["job_id"]
+    assert second["outcome"]["retained"] == 1
+    assert second["outcome"]["elapsed_ms"] >= 0
+    for run in (first, second):
+        archived = read_json(run["archived_manifest_json"])
+        assert batch.batch_outcome(archived) == run["outcome"]
     assert first["archived_manifest_json"] != second["archived_manifest_json"]
     assert read_json(first["archived_manifest_json"])["counts"] == manifest["counts"]
     assert read_json(first["archived_batch_metadata_json"])["counts"]["failed"] == 1

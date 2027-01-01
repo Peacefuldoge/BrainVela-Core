@@ -48,6 +48,13 @@ for path, row in manifest["files"].items():
 
 进度事件的 `index` 是文件在完整清单中的序号，从 1 开始。事件阶段 `phase` 为 `started`、`completed` 或 `failed`。计数 `completed`、`failed`、`pending` 三者合计为 `total`，跳过项另计。设置 `continue_on_error=False` 时，首次失败后尚未执行的文件保留为 `pending`。有失败或待处理项时，本次正常返回的状态为 `partial_failure`。
 
+v0.6.0 的 `result["outcome"]` 统计整个清单。可用 `from brainvela.batch import batch_outcome` 后调用 `batch_outcome(manifest)` 重新统计历史归档。
+
+- `counts` 分别统计已完成、失败、待执行、需复核和跳过。跳过项单列。无法读取且已列入复核的压缩包不重复计入跳过。
+- `review_issues` 按需复核的记录统计低方差、高振幅、工频干扰和非有限值。每条记录的每类问题最多计一次，多个类别可重叠。
+- `retained` 是本次重试直接沿用的已校验完成项数，和本次预处理的缓存命中分开计算。`elapsed_ms` 从执行阶段开始计时，包含重试校验，不含目录预检和最终归档。旧清单缺少这些数据时返回 `None`。
+- 只有 `outcome` 使用固定字段与汇总数字。完整结果、报错、日志和清单仍可能包含文件路径或身份信息。
+
 工具返回的 `first_files` 只含前 10 项。需要查看完整结果时，按用途选择下表中的文件。
 
 | 返回字段 | 用途 |

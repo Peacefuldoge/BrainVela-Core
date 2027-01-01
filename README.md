@@ -12,7 +12,7 @@
 
 BrainVela Core 是一个可独立使用的脑电科研处理库，提供原始 EEG 预处理、质量检查、频谱分析、功能连接、手工特征和可视化报告，并可通过 LangGraph 接入大模型组织分析流程。
 
-当前版本为 **0.5.3**。需要 **Python 3.11 或更新版本**。
+当前版本为 **0.6.0**。批次结果新增[完整清单统计与重试沿用数量](docs/batch-and-datasets.zh-CN.md)。需要 **Python 3.11 或更新版本**。
 
 科学工具可以直接从 Python 调用，不需要大模型。项目不包含 Web 应用、聊天终端、vLLM 服务或模型权重；交互界面由独立的 BrainVela-Studio 项目提供。分析结果用于科研描述，不构成临床诊断。
 
@@ -45,7 +45,7 @@ BrainVela Core 是一个可独立使用的脑电科研处理库，提供原始 E
 
 ## 从 Core 一键启动工作台
 
-Core、Studio 和 Knowledge 统一使用 v0.5.3。首次使用建议准备 Python 3.11–3.13、Git、pip 和 venv。
+Core、Studio 和 Knowledge 统一使用 v0.6.0。开发分支请将三个仓库并列放置，自动克隆需要对应的正式标签发布后才可用。首次使用建议准备 Python 3.11–3.13、Git、pip 和 venv。
 
 ```powershell
 git clone https://github.com/Peacefuldoge/BrainVela-Core.git
@@ -57,8 +57,8 @@ python -m brainvela
 
 新版支持 `import brainvela` 和 `import brainvela_core`。兼容旧命令 `python -m eeg_agent`、`eeg-agent-workbench` 和原有 `EEG_*` 配置。同一选项优先读取 `BRAINVELA_*`。旧版 0.4.x 工作树保留原样，已切到新版但仍用旧目录名的组件可以复用。
 
-1. 优先使用与 Core 并列的 `BrainVela-Studio` 和 `BrainVela-Knowledge`。从安装包启动时，默认查找 `~/.brainvela/0.5.3/`。本地组件和已安装的 Python 包能够通过检查时直接使用。
-2. 缺少组件时从 GitHub 的 `Peacefuldoge` 仓库克隆，Studio 使用 `v0.5.3`、Knowledge 使用 `v0.5.3` 正式标签，启动器会核对提交哈希。新副本以 detached HEAD 方式检出。不会更新、重置或覆盖已有仓库。已有目录不完整时会停止并提示。
+1. 优先使用与 Core 并列的 `BrainVela-Studio` 和 `BrainVela-Knowledge`。从安装包启动时，默认查找 `~/.brainvela/0.6.0/`。本地组件和已安装的 Python 包能够通过检查时直接使用。
+2. 缺少组件时从 GitHub 的 `Peacefuldoge` 仓库克隆，Studio 使用 `v0.6.0`、Knowledge 使用 `v0.6.0` 正式标签，启动器会核对提交哈希。新副本以 detached HEAD 方式检出。不会更新、重置或覆盖已有仓库。已有目录不完整时会停止并提示。
 3. 需要安装时在 Core 源码目录内创建 `.venv-workbench-主版本.次版本`。指定组件目录或使用已安装的 Core 时，该环境位于组件目录内。环境可读取当前 Python 的已有依赖。pip 将安装 Core 的 agent 依赖、UI 的 web 依赖及启用的 RAG。首次运行可能需要访问 GitHub 和 Python 包源，不会下载大模型权重。
 
 | 命令 | 用途 |

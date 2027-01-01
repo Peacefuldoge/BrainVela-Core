@@ -10,6 +10,13 @@ import pytest
 from eeg_agent import workbench_launcher as wb
 
 
+def test_component_release_refs_match_core():
+    assert set(wb.REFS) == set(wb.PINS) == set(wb.REPOS)
+    for name, ref in wb.REFS.items():
+        assert ref == f"v{wb.__version__}"
+        assert len(wb.PINS[name]) == 40
+
+
 def repo(root, name):
     path = root / wb.REPOS[name]
     entry = path / wb.ENTRIES[name]

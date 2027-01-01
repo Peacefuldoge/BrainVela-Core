@@ -142,7 +142,7 @@ def _make_stub_server(expected_api_key: str = 'secret-key'):
 
 
 def test_public_exports_and_version():
-    assert eeg_agent.__version__.startswith('0.5.')
+    assert eeg_agent.__version__.startswith('0.6.')
     assert eeg_agent.RAGClient is RAGClient
     assert eeg_agent.RagRetrieveArgs is RagRetrieveArgs
     assert eeg_agent.register_rag_tool is register_rag_tool
