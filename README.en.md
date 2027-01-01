@@ -1,24 +1,28 @@
-![BrainVela Core — Read the signal. Trace the evidence.](docs/brand/brainvela-core.svg)
+<p align="center"><a href="README.md">简体中文</a> · <strong>English</strong>　|　<strong>Core</strong> · <a href="https://github.com/Peacefuldoge/BrainVela-Studio">Studio</a> · <a href="https://github.com/Peacefuldoge/BrainVela-Knowledge">Knowledge</a></p>
 
-# BrainVela Core (v0.6.0)
+<p align="center">
+  <a href="docs/brand/brainvela-core.svg"><img src="docs/brand/brainvela-core.svg" width="100%" alt="BrainVela Core · Read the signal. Trace the evidence."></a>
+</p>
+<p align="center">
+  <a href="https://github.com/Peacefuldoge/BrainVela-Core/releases/tag/v0.6.0"><img src="https://img.shields.io/badge/Core-v0.6.0-126c74?style=flat-square" alt="Core v0.6.0"></a>
+  <a href="pyproject.toml"><img src="https://img.shields.io/badge/Python-3.11%2B-35659a?style=flat-square" alt="Python 3.11+"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MPL--2.0-516078?style=flat-square" alt="MPL 2.0"></a>
+</p>
 
-For this development branch, use local Studio and Knowledge v0.6.0 checkouts alongside Core. Automatic downloads require published release tags. Batch results include an aggregate `outcome` with per-status counts, review issues, elapsed time and verified results retained on retry.
+<h1 align="center">BrainVela Core · EEG analysis in Python</h1>
 
-**Read the signal. Trace the evidence.** Process EEG recordings and inspect the results with Python.
+Inspect a recording, compare channel pairs and export a report with the processing settings. Run the scientific tools directly or open Studio for interactive analysis. Both work without a language model. For research use only.
 
-The project code is licensed under the [Mozilla Public License 2.0 (MPL-2.0)](LICENSE). See [NOTICE](NOTICE) for the original MIT copyright and permission notice.
+<p align="center">
+  <a href="https://github.com/Peacefuldoge/BrainVela-Core/releases/download/v0.6.0/brainvela_core-0.6.0-py3-none-any.whl"><strong>Download wheel</strong></a> · <a href="https://github.com/Peacefuldoge/BrainVela-Core/releases/tag/v0.6.0">Release notes</a> · <a href="#start">Launch Studio</a> · <a href="#python">Python example</a> · <a href="#documentation">Guides</a> · <a href="#models">Models</a>
+</p>
 
-**Core** · [Studio](https://github.com/Peacefuldoge/BrainVela-Studio) · [Knowledge](https://github.com/Peacefuldoge/BrainVela-Knowledge) · [Brand assets](docs/brand/README.md) · [中文项目说明](README.md) · [中文可视化指南](docs/visualization.zh-CN.md)
+<p align="center">
+  <a href="docs/matrix.png"><img src="docs/matrix.png" width="760" alt="A two-second window of synthetic EEG in Studio. Select a channel pair to inspect its Pearson correlation."></a><br>
+  <em>A two-second window of synthetic EEG in Studio. Select a channel pair to inspect its Pearson correlation.</em>
+</p>
 
-UI-agnostic EEG scientific processing tools with **optional** LangGraph execution strategies (`plan-execute`, `react`, `rewoo`), persistent sessions/checkpoints, HITL approval, paired QC reports, standardized metadata sidecars, and optional **`BrainVela-Knowledge`** literature/guideline retrieval.
-
-This package remains independent of Chainlit, CLI, vLLM, and downloaded model weights. Interactive interfaces live in [`BrainVela-Studio`](https://github.com/Peacefuldoge/BrainVela-Studio), and hybrid literature/protocol retrieval lives in [`BrainVela-Knowledge`](https://github.com/Peacefuldoge/BrainVela-Knowledge).
-
-## Local models and optional DeepSeek API
-
-Open **Assistant** to discover models from the configured loopback OpenAI-compatible endpoint (default `http://127.0.0.1:8000/v1/models`). Refresh after starting a server. Selecting a model updates only the current conversation, including previously saved chats.
-
-For [DeepSeek](https://api-docs.deepseek.com/), set `BRAINVELA_DEEPSEEK_API_KEY` or `DEEPSEEK_API_KEY` in the server environment and restart. Select `deepseek-flash` or `deepseek-v4-pro` in Studio. For Python use `EEGSession(data_root=..., output_root=..., base_url="https://api.deepseek.com", model="deepseek-flash")`. Cloud chat and agents run with thinking disabled for tool compatibility. Requests may incur charges and include conversation history, paths, tool results and retrieved excerpts. Use authorized data only.
+<a name="start"></a>
 
 ## Launch the workbench from Core
 
@@ -38,6 +42,20 @@ The distribution is `brainvela-core`. Existing `eeg_agent` imports, `python -m e
 
 Use `--setup-only` to prepare dependencies, `--offline` to forbid cloning and installation, `--no-rag` to skip local RAG, or `--components-dir PATH` to request source checkouts in a specific directory. See [startup details](README.md#从-core-一键启动工作台).
 
+## Choose a workflow
+
+- **Inspect one recording.** [Install Core](#installation) and [try the Python example](#python) with the bundled synthetic recordings.
+- **Process a folder.** [Preview the inputs](docs/batch-and-datasets.zh-CN.md) before confirming. In v0.6.0, `outcome` reports status counts, review issues, elapsed time and verified results retained on retry.
+- **Plan an analysis with a model.** [Configure a local endpoint or DeepSeek](#models). The optional LangGraph runtime supports approval and checkpoint recovery.
+
+<a name="models"></a>
+
+## Local models and optional DeepSeek API
+
+Open **Assistant** to discover models from the configured loopback OpenAI-compatible endpoint (default `http://127.0.0.1:8000/v1/models`). Refresh after starting a server. Selecting a model updates only the current conversation, including previously saved chats.
+
+For [DeepSeek](https://api-docs.deepseek.com/), set `BRAINVELA_DEEPSEEK_API_KEY` or `DEEPSEEK_API_KEY` in the server environment and restart. Select `deepseek-flash` or `deepseek-v4-pro` in Studio. For Python use `EEGSession(data_root=..., output_root=..., base_url="https://api.deepseek.com", model="deepseek-flash")`. Cloud chat and agents run with thinking disabled for tool compatibility. Requests may incur charges and include conversation history, paths, tool results and retrieved excerpts. Use authorized data only.
+
 ## Documentation
 
 | Document | Description |
@@ -45,7 +63,7 @@ Use `--setup-only` to prepare dependencies, `--offline` to forbid cloning and in
 | [README.md](README.md) | Chinese overview, architecture, API, and usage guide |
 | [Signal transforms](docs/transforms.zh-CN.md) | FFT, STFT, CWT, Morlet, DWT, WPD, EMD, EEMD, CEEMDAN, Hilbert and Hilbert–Huang on raw segments or windows. Includes Agent calls and comparison examples in Chinese. |
 | [Signal previews and recording comparisons](docs/preview.zh-CN.md) | Select windows, verify units and channel origins, and compare spectra and Pearson connectivity (Chinese) |
-| [Batch and dataset guide](docs/batch-and-datasets.zh-CN.md) | Preview inputs, retry files, review archived results, and configure dataset roots and TDBRAIN indices (Chinese) |
+| [Batch and dataset guide](docs/batch-and-datasets.zh-CN.md) | Preview inputs, retry files, review archived results, and configure dataset roots and label indices (Chinese) |
 | [docs/README_V040.md](docs/README_V040.md) | v0.4.0 extensions: QC tools, batch preprocessing, 6 connectivity metrics, caching, parallel steps |
 | [docs/README_QC_METADATA.md](docs/README_QC_METADATA.md) | v0.4.1 paired pre/post QC reports and standardized `output_metadata.json` |
 | [docs/README_FEATURES.md](docs/README_FEATURES.md) | 34 handcrafted per-window/channel EEG features (`extract_features`) |
@@ -86,7 +104,7 @@ BrainVela-Core/
 ├── channel_layout.py            # Channel layout helper (py-module)
 ├── configs/                     # Source electrode layout JSONs (standard_26/64, hydrocel)
 ├── data/
-│   └── TDBRAIN_MDD_HC.csv       # TDBRAIN label metadata table
+│   └── *.csv                    # Label metadata
 ├── docs/                        # Versioned specs, guides, and changelogs
 ├── examples/                    # Synthetic demo NPZ & runnable examples
 ├── notebooks/                   # Analysis & visualization gallery notebooks
@@ -110,15 +128,20 @@ pip install -e ".[connectivity]" # Optional MNE-Connectivity backend
 pip install -e ".[dev]"          # Test & notebook tooling
 ```
 
+<a name="python"></a>
+
 ## Quick Start: Scientific Tools (No UI or LLM)
 
 ```python
+from pathlib import Path
 from brainvela import EEGTools
 
-tools = EEGTools(data_root="examples/demo_npz", output_root="agent_runs")
-print(tools.invoke("inspect_eeg", {"source": "examples/demo_npz/synthetic_TDBRAIN.npz"}))
-print(tools.invoke("assess_eeg_quality", {"source": "examples/demo_npz/synthetic_TDBRAIN.npz"}))
-print(tools.invoke("extract_features", {"source": "examples/demo_npz/synthetic_TDBRAIN.npz", "max_windows": 12}))
+root = Path("examples/demo_npz").resolve()
+source = str(min(root.glob("synthetic_*.npz")))
+tools = EEGTools(data_root=root, output_root="agent_runs")
+print(tools.invoke("inspect_eeg", {"source": source}))
+print(tools.invoke("assess_eeg_quality", {"source": source}))
+print(tools.invoke("extract_features", {"source": source, "max_windows": 12}))
 ```
 
 Built-in tools: `inspect_eeg`, `assess_eeg_quality`, `propose_preprocessing`, `validate_eeg`, `preprocess_eeg`, `batch_preprocess`, `compare_eeg_quality`, `inspect_output_metadata`, `analyze_spectrum`, `analyze_connectivity` (`pearson`, `coh`, `imcoh`, `plv`, `pli`, `wpli`), `extract_features`, and `visualize_eeg`.
@@ -169,9 +192,9 @@ For managed execution with token streaming, durable SQLite chat/run history, che
 
 Dataset-specific and batch scripts live under `scripts/datasets/`:
 
-- `scripts/datasets/preprocess_datasets.py` — Multi-dataset batch preprocessing (`PRED_CT`, `HBN`, `MODMA`, `LEMON`, `TDBRAIN`, `TDBRAIN_V3_2`).
+- `scripts/datasets/preprocess_datasets.py` — Batch preprocessing for supported recording layouts.
 - `scripts/datasets/compare_signal_quality.py` — Paired cross-version signal quality comparison (see [docs/compare_signal_quality.md](docs/compare_signal_quality.md)).
-- `scripts/datasets/{HBN,MODMA,PREDCT,TDBRAIN}_FINAL.py` — Dataset-specific reference adapters (`TDBRAIN_FINAL.py` reads `data/TDBRAIN_MDD_HC.csv` by default).
+- `scripts/datasets/*_FINAL.py` — Reference adapters for channel layouts, labels and events.
 - `scripts/compat/{FC_graph,FC_Matrix}.py` — Backward-compatible connectivity plotting entrypoints.
 
 ## Tests
@@ -197,3 +220,8 @@ Built-in 26/64 and HydroCel electrode layout JSONs are packaged inside `eeg_agen
 from brainvela import channel_config_path
 print(channel_config_path("standard_26"))
 ```
+
+
+## License
+
+Project code uses [MPL 2.0](LICENSE). See [NOTICE](NOTICE) for the original MIT terms and [Brand assets](docs/brand/README.md) for artwork.

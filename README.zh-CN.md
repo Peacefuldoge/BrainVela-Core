@@ -1,51 +1,32 @@
-![BrainVela Core — Read the signal. Trace the evidence.](docs/brand/brainvela-core.svg)
+<p align="center"><strong>简体中文</strong> · <a href="README.en.md">English</a>　|　<strong>Core</strong> · <a href="https://github.com/Peacefuldoge/BrainVela-Studio">Studio</a> · <a href="https://github.com/Peacefuldoge/BrainVela-Knowledge">Knowledge</a></p>
 
-# BrainVela Core 中文说明
+<p align="center">
+  <a href="docs/brand/brainvela-core.svg"><img src="docs/brand/brainvela-core.svg" width="100%" alt="BrainVela Core · Read the signal. Trace the evidence."></a>
+</p>
+<p align="center">
+  <a href="https://github.com/Peacefuldoge/BrainVela-Core/releases/tag/v0.6.0"><img src="https://img.shields.io/badge/Core-v0.6.0-126c74?style=flat-square" alt="Core v0.6.0"></a>
+  <a href="pyproject.toml"><img src="https://img.shields.io/badge/Python-3.11%2B-35659a?style=flat-square" alt="Python 3.11+"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MPL--2.0-516078?style=flat-square" alt="MPL 2.0"></a>
+</p>
 
-**读懂脑电，追溯证据。** 从原始脑电记录到可复核的分析结果。
+<h1 align="center">BrainVela Core · 脑电分析与可复核报告</h1>
 
-本仓库的项目代码采用 [Mozilla Public License 2.0（MPL-2.0）](LICENSE)。原 MIT 版权及许可声明见 [NOTICE](NOTICE)。
+从一段脑电信号出发，检查通道质量、计算频谱和功能连接，再把参数、图表和处理记录一起保存。可以直接调用 Python 工具，也可以启动 Studio 交互分析。两种方式都能在没有大模型的情况下运行。
 
-**Core** · [Studio](https://github.com/Peacefuldoge/BrainVela-Studio) · [Knowledge](https://github.com/Peacefuldoge/BrainVela-Knowledge) · [视觉规范与下载](docs/brand/README.md)
+<p align="center">
+  <a href="https://github.com/Peacefuldoge/BrainVela-Core/releases/download/v0.6.0/brainvela_core-0.6.0-py3-none-any.whl"><strong>下载 Python 安装包</strong></a> · <a href="https://github.com/Peacefuldoge/BrainVela-Core/releases/tag/v0.6.0">版本说明</a> · <a href="#start">快速启动</a> · <a href="#python">Python 示例</a> · <a href="docs/batch-and-datasets.zh-CN.md">批处理</a> · <a href="#文档导航">文档导航</a>
+</p>
 
-[English](README.en.md) | [可视化使用指南](docs/visualization.zh-CN.md)
+<p align="center">
+  <a href="docs/matrix.png"><img src="docs/matrix.png" width="760" alt="Studio 展示 Core 的计算结果。选中 F3 与 F4，查看合成信号在当前两秒窗口内的 Pearson 相关系数。"></a><br>
+  <em>Studio 展示 Core 的计算结果。选中 F3 与 F4，查看合成信号在当前两秒窗口内的 Pearson 相关系数。</em>
+</p>
 
-BrainVela Core 是一个可独立使用的脑电科研处理库，提供原始 EEG 预处理、质量检查、频谱分析、功能连接、手工特征和可视化报告，并可通过 LangGraph 接入大模型组织分析流程。
-
-当前版本为 **0.6.0**。批次结果新增[完整清单统计与重试沿用数量](docs/batch-and-datasets.zh-CN.md)。需要 **Python 3.11 或更新版本**。
-
-科学工具可以直接从 Python 调用，不需要大模型。项目不包含 Web 应用、聊天终端、vLLM 服务或模型权重；交互界面由独立的 BrainVela-Studio 项目提供。分析结果用于科研描述，不构成临床诊断。
-
-## 文档导航
-
-| 文档 | 内容 |
-| --- | --- |
-| 本文 | 安装、架构、预处理、工具 API、RAG 与 Agent 接入 |
-| [工作台数值预览与记录比较](docs/preview.zh-CN.md) | 按窗读取信号、核对单位与电极来源、比较频带功率、PSD 散度和 Pearson 连接 |
-| [目录批处理与数据集配置](docs/batch-and-datasets.zh-CN.md) | 预检并确认输入、重试和查阅历史批次、配置数据根目录与 TDBRAIN 索引 |
-| [中文可视化指南](docs/visualization.zh-CN.md) | `eeg_visualization.py`、17 种图、参数、报告与结果解读 |
-| [信号变换与结果对比](docs/transforms.zh-CN.md) | 直接读取原始片段或选定窗口，执行 11 种变换，导出系数、核对参数、用 Agent 计算差值 |
-| [手工特征说明](docs/README_FEATURES.md) | 特征定义、单位和频段设置，英文 |
-| [运行时接口](docs/README_RUNTIME.md) | 流式事件、审批和恢复，英文 |
-| [0.4.0 扩展](docs/README_V040.md) | 批处理、连接分析、缓存和执行策略，英文 |
-| [质控与元数据](docs/README_QC_METADATA.md) | 处理前后配对比较及输出元数据，英文 |
-| [信号质量对比](docs/compare_signal_quality.md) | 数据集级跨版本信号质量对比脚本说明 |
-| [特征变更日志](docs/CHANGELOG_FEATURES.md) | 手工特征提取变更记录 |
-| [迁移说明](docs/MIGRATION.md) | 从 EEG-Agent 迁移到 BrainVela 并手动安装配套仓库 |
-
-[v043 与 v0.4.2 的差异、兼容性和验证方法](docs/integration-v043.zh-CN.md)
-
-## 本地模型与 DeepSeek API（v0.5.1）
-
-打开 **助手**，工作台会从当前本机 OpenAI 兼容服务的 `/models` 接口读取已加载模型。默认地址为 `http://127.0.0.1:8000/v1`。启动模型后点 **刷新模型**。若旧对话标为不可用，请在 **本地模型** 中选择服务实际返回的名称。切换按对话保存，保留记录与历史，不会下载或启动模型。
-
-要使用 [DeepSeek API](https://api-docs.deepseek.com/)，在启动服务的环境中设置 `BRAINVELA_DEEPSEEK_API_KEY` 或 `DEEPSEEK_API_KEY`，重启后从 **DeepSeek API** 选择 `deepseek-flash` 或 `deepseek-v4-pro`。对话和 Agent 均可使用。切回本地时选择本地模型即可。为兼容多轮工具调用，云端请求关闭思考模式。
-
-云端调用可能计费，消息、历史、记录路径、工具结果及知识库摘录可能发送到 DeepSeek。请使用获授权的数据和独立对话，不要将密钥写入仓库。未配置专用密钥时仍可使用本地模型与信号分析。
+<a name="start"></a>
 
 ## 从 Core 一键启动工作台
 
-Core、Studio 和 Knowledge 统一使用 v0.6.0。开发分支请将三个仓库并列放置，自动克隆需要对应的正式标签发布后才可用。首次使用建议准备 Python 3.11–3.13、Git、pip 和 venv。
+Core、Studio 和 Knowledge 统一使用 v0.6.0。启动器会按发布标签获取缺少的组件。首次使用建议准备 Python 3.11–3.13、Git、pip 和 venv。
 
 ```powershell
 git clone https://github.com/Peacefuldoge/BrainVela-Core.git
@@ -54,6 +35,20 @@ python -m brainvela
 ```
 
 启动器会打开 [本机工作台](http://127.0.0.1:8002)，默认开启本地知识库。安装 `brainvela-core` 后也可用 `brainvela` 或 `brainvela-workbench`。按 Ctrl+C 结束。原有的 `import eeg_agent` 和预处理脚本不会触发克隆、安装或启动服务。
+
+打开一条合成示例，选择 **连接矩阵**，再点选一个单元格，查看对应通道。切换到 **联动双通道波形** 可以对照原始片段。相关系数描述信号间的统计关联，不能据此推断因果关系。结果仅用于科研。
+
+## 按任务选择入口
+
+| 目标 | 从哪里开始 | 可核对的结果 |
+| --- | --- | --- |
+| 检查一条记录 | [Python 工具](#python) | 采样率、单位、通道质量和频谱 |
+| 比较两段信号 | [记录比较](docs/preview.zh-CN.md) | 共同通道、频带功率与连接差异 |
+| 处理整个目录 | [批次预检与重试](docs/batch-and-datasets.zh-CN.md) | v0.6.0 的 `outcome` 汇总全批状态、复核原因、耗时与重试沿用数 |
+| 生成离线报告 | [合成示例](#report) | 图表、CSV、JSON 和 HTML 索引 |
+| 用模型组织任务 | [模型设置](#models) · [Agent](#接入大模型-agent) | 参数审批、执行记录与检查点 |
+
+### 启动选项与兼容性
 
 新版支持 `import brainvela` 和 `import brainvela_core`。兼容旧命令 `python -m eeg_agent`、`eeg-agent-workbench` 和原有 `EEG_*` 配置。同一选项优先读取 `BRAINVELA_*`。旧版 0.4.x 工作树保留原样，已切到新版但仍用旧目录名的组件可以复用。
 
@@ -88,6 +83,8 @@ python -m pip install -e ".[dev]"
 
 基础依赖包括 NumPy、SciPy、pandas、MNE、scikit-learn 和 Pydantic。`[agent]` 安装 LangGraph、LangChain 模型客户端、SQLite 检查点支持及 Matplotlib，不安装模型服务或模型权重。`[langgraph]` 可用于只添加 Agent 相关依赖。
 
+<a name="report"></a>
+
 ## 快速体验：生成可视化报告
 
 仓库附带四个合成 EEG NPZ 示例，不包含临床受试者数据。安装 `[viz]` 后，在仓库根目录执行：
@@ -97,6 +94,25 @@ python eeg_visualization.py --input-dir examples/demo_npz --output-dir reports/d
 ```
 
 完成后在浏览器打开 `reports/demo/index.html`。输出还包含每个文件的图片、JSON 摘要、数据集汇总 CSV、连接矩阵检查及跨文件比较。完整参数见[可视化指南](docs/visualization.zh-CN.md)。
+
+## 文档导航
+
+| 文档 | 内容 |
+| --- | --- |
+| 本文 | 安装、架构、预处理、工具 API、RAG 与 Agent 接入 |
+| [工作台数值预览与记录比较](docs/preview.zh-CN.md) | 按窗读取信号、核对单位与电极来源、比较频带功率、PSD 散度和 Pearson 连接 |
+| [目录批处理与数据集配置](docs/batch-and-datasets.zh-CN.md) | 预检并确认输入、重试和查阅历史批次、配置数据根目录与标签索引 |
+| [中文可视化指南](docs/visualization.zh-CN.md) | `eeg_visualization.py`、17 种图、参数、报告与结果解读 |
+| [信号变换与结果对比](docs/transforms.zh-CN.md) | 直接读取原始片段或选定窗口，执行 11 种变换，导出系数、核对参数、用 Agent 计算差值 |
+| [手工特征说明](docs/README_FEATURES.md) | 特征定义、单位和频段设置，英文 |
+| [运行时接口](docs/README_RUNTIME.md) | 流式事件、审批和恢复，英文 |
+| [0.4.0 扩展](docs/README_V040.md) | 批处理、连接分析、缓存和执行策略，英文 |
+| [质控与元数据](docs/README_QC_METADATA.md) | 处理前后配对比较及输出元数据，英文 |
+| [信号质量对比](docs/compare_signal_quality.md) | 数据集级跨版本信号质量对比脚本说明 |
+| [特征变更日志](docs/CHANGELOG_FEATURES.md) | 手工特征提取变更记录 |
+| [迁移说明](docs/MIGRATION.md) | 从 EEG-Agent 迁移到 BrainVela 并手动安装配套仓库 |
+
+[v043 与 v0.4.2 的差异、兼容性和验证方法](docs/integration-v043.zh-CN.md)
 
 ## 项目架构
 
@@ -152,7 +168,7 @@ BrainVela-Core/
 ├── channel_layout.py            # 通道布局辅助（根模块）
 ├── configs/                     # 源码使用的通道配置
 ├── data/
-│   └── TDBRAIN_MDD_HC.csv       # TDBRAIN 标签表
+│   └── *.csv                    # 标签元数据
 ├── docs/                        # 版本说明、指南与迁移文档
 ├── examples/                    # 合成数据与调用示例
 ├── notebooks/                   # 一致性分析与可视化图库 Notebook
@@ -161,7 +177,7 @@ BrainVela-Core/
 │   ├── healthcheck.py           # 环境健康检查
 │   ├── smoke_tool_call.py       # 工具调用冒烟脚本
 │   ├── compat/                  # FC_graph.py / FC_Matrix.py 兼容入口
-│   └── datasets/                # 批处理与 HBN/MODMA/PRED+CT/TDBRAIN 专用脚本
+│   └── datasets/                # 批处理与专用适配脚本
 ├── legacy/                      # 历史脚本与研究 notebook 归档
 └── tests/                       # 通用处理、可视化和 Agent 测试
 ```
@@ -172,7 +188,7 @@ BrainVela-Core/
 
 `eeg_universal.py` 支持 EDF、BDF、SET、VHDR、FIF、CNT，以及符合约定的 NPY、NPZ 和 MAT。EEGLAB、BrainVision 等格式应保留其伴随文件。
 
-在 Windows 上省略 `--output-dir` 时，结果存到 `D:\ZZZ\Dataset\preprocess_<训练通道数>_<YYYYMMDD>\<数据集>\run_*`。日期使用吉隆坡时间。可以用 `--training-channels 26` 选择 26 通道训练配置，或通过 `--target-channels` / `--target-count` 指定训练数据的输出通道。自动命名时，未指定训练通道数则默认使用 64。TDBRAIN 的输出通道默认仍是标准 26 通道，例如可以放在 64 通道训练目录的 `TDBRAIN` 下。显式传入 `--output-dir` 可以指定输出目录。
+在 Windows 上省略 `--output-dir` 时，结果存到 `D:\ZZZ\Dataset\preprocess_<训练通道数>_<YYYYMMDD>\<数据集>\run_*`。日期使用吉隆坡时间。可以用 `--training-channels 26` 选择 26 通道训练配置，或通过 `--target-channels` / `--target-count` 指定训练数据的输出通道。自动命名时，未指定训练通道数则默认使用 64。显式传入 `--output-dir` 可以指定输出目录。
 
 每次运行的目录包含 `preprocessing_config.json`（实际参数、训练和输出通道数、输入和库版本）、`manifest.json`（每条记录的状态）和与每个 NPZ 同名的 `*.metadata.json`（事件区间、坏道、ICA 和窗口质控）。
 
@@ -191,17 +207,15 @@ python eeg_universal.py --input-file data/sub01.edf --events-tsv data/sub01_even
 
 事件 TSV 至少需要 `onset` 和 `duration` 列，可使用 `trial_type`、`event_label` 或 `value` 作为标签。事件区间必须有效且不重叠。只有瞬时标记、没有持续时间的 annotations 不能直接作为连续状态块；应提供事件区间，或使用数据集专用处理逻辑。只有确定需要把整段视为一个区间时，才使用 `--ignore-annotations`。
 
-数值输入需要连续二维数组 `(channels, time)`，不能把已切窗的三维 NPZ 再作为连续数据预处理。NPY 需要提供采样率；数字数组默认按 µV 读取，命令行可用 `--mat-unit V/mV/uV` 指定单位，该选项也作用于 NPY/NPZ。当前 `preprocess_eeg` 工具未暴露这个单位选项，使用其处理数字数组前应先确认单位。
+数值输入需要连续二维数组 `(channels, time)`，不能把已切窗的三维 NPZ 再作为连续数据预处理。NPY 需要提供采样率；数字数组默认按 µV 读取，命令行可用 `--mat-unit V/mV/uV` 指定单位，该选项也作用于 NPY/NPZ。使用 `preprocess_eeg` 前请核对输入单位。
 
-**窗长默认值有区别**：通用命令行与 `Settings` 默认为 2 秒，`EEGTools.preprocess_eeg` 参数模型默认为 1 秒。研究流程应显式指定 `window_seconds`，避免依赖不同入口的默认值。
+通用预处理工具默认窗长为 2 秒。建议显式设置 `window_seconds`，并在输出元数据中核对实际窗长。
 
-### 数据集专用脚本
+### 专用处理脚本
 
-`scripts/datasets/` 目录保留了批量预处理 (`preprocess_datasets.py`)、跨版本信号质量对比 (`compare_signal_quality.py`) 以及 `HBN_FINAL.py`、`MODMA_FINAL.py`、`PREDCT_FINAL.py`、`TDBRAIN_FINAL.py` 各数据集的通道、文件结构和事件适配逻辑（`TDBRAIN_FINAL.py` 默认读取 `data/TDBRAIN_MDD_HC.csv`）。它们留在源码仓库中，不作为安装包的通用预处理依赖。
+`scripts/datasets/` 下的 `preprocess_datasets.py` 用于批量预处理，`compare_signal_quality.py` 用于跨版本配对比较。各个 `*_FINAL.py` 脚本处理特定的通道布局、文件结构和事件编码。使用前请检查输入目录、事件映射、标签表与覆盖设置。通用工具 `preprocess_eeg` 不会自动加载这些规则。
 
-以 `PREDCT_FINAL.py` 为例，它读取 OpenNeuro `ds003478` 的 `.set/.fdt` 及事件 sidecar，重建睁眼 EO 和闭眼 EC 状态块，分别输出 NPZ 和批处理汇总 CSV。当前默认 250 Hz、2 秒窗口和 64 通道，可通过 `EEG_DATASET_ROOT`、`BRAINVELA_OUTPUT_DIR`、`BRAINVELA_TARGET_SFREQ`、`BRAINVELA_WINDOW_SECONDS` 等环境配置调整。部分历史注释仍写 1 秒，应以配置代码和输出元数据为准；运行前也应核对 `OVERWRITE` 等脚本配置。
-
-`EEGTools.preprocess_eeg` 调用通用流水线，不会自动调用这些专用脚本，也不会自动继承 PRED+CT 的重复触发码分组规则。
+<a name="python"></a>
 
 ## 不使用大模型的 Python API
 
@@ -213,7 +227,7 @@ from brainvela import EEGTools
 
 data_root = Path("examples/demo_npz").resolve()
 tools = EEGTools(data_root=data_root, output_root="agent_runs")
-source = str(data_root / "synthetic_TDBRAIN.npz")
+source = str(min(data_root.glob("synthetic_*.npz")))
 
 print(tools.invoke("inspect_eeg", {"source": source}))
 print(tools.invoke("assess_eeg_quality", {"source": source}))
@@ -299,6 +313,16 @@ agent_runs/processed/<任务标识>/
 
 处理前后质控在相同保留窗口的时间区间、同名且实际存在的电极上比较；默认至多选择 64 个保留窗口。被剔除窗口数量另行报告，幅值降低本身不能证明生理信号质量提升。直接运行通用命令行或专用脚本，不会自动产生上述工具层的全部 sidecar。
 
+<a name="models"></a>
+
+## 本地模型与 DeepSeek API
+
+打开 **助手**，工作台会从当前本机 OpenAI 兼容服务的 `/models` 接口读取已加载模型。默认地址为 `http://127.0.0.1:8000/v1`。启动模型后点 **刷新模型**。若旧对话标为不可用，请在 **本地模型** 中选择服务实际返回的名称。切换按对话保存，保留记录与历史，不会下载或启动模型。
+
+要使用 [DeepSeek API](https://api-docs.deepseek.com/)，在启动服务的环境中设置 `BRAINVELA_DEEPSEEK_API_KEY` 或 `DEEPSEEK_API_KEY`，重启后从 **DeepSeek API** 选择 `deepseek-flash` 或 `deepseek-v4-pro`。对话和 Agent 均可使用。切回本地时选择本地模型即可。为兼容多轮工具调用，云端请求关闭思考模式。
+
+云端调用可能计费，消息、历史、记录路径、工具结果及知识库摘录可能发送到 DeepSeek。请使用获授权的数据和独立对话，不要将密钥写入仓库。未配置专用密钥时仍可使用本地模型与信号分析。
+
 ## 接入大模型 Agent
 
 安装 `[agent]`，并准备可访问的 OpenAI 兼容模型服务，或传入自己的聊天模型。下面使用已有的本地服务示例，不会启动服务或下载权重：
@@ -316,7 +340,7 @@ session = EEGSession(
     strategy="react",
     checkpoint=True,
 )
-session.set_file(root / "synthetic_TDBRAIN.npz")
+session.set_file(min(root.glob("synthetic_*.npz")))
 for event in session.stream_agent("检查脑电质量，计算频谱，并用中文说明结果"):
     print(event)
 ```
@@ -350,3 +374,8 @@ python -m pytest -q tests
 | Agent 连接失败 | 核对独立模型服务、模型名、地址与鉴权设置 |
 
 推荐阅读顺序：`eeg_universal.py` → `eeg_agent/tools.py` → `eeg_visualization.py` → `eeg_agent/session.py` → `eeg_agent/strategies.py` → `eeg_agent/rag.py`。若研究特定数据集，先阅读 `scripts/datasets/` 下相应的 `*_FINAL.py`。
+
+
+## 许可与署名
+
+项目代码采用 [MPL 2.0](LICENSE)。原 MIT 版权及许可声明见 [NOTICE](NOTICE)。[品牌资源与使用说明](https://github.com/Peacefuldoge/BrainVela-Core/blob/agent_dev/docs/brand/README.md)。
